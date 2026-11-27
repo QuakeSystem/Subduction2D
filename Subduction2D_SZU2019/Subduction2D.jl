@@ -132,7 +132,7 @@ function main(
     (; xci, xvi) = grid # nodes at the center and vertices of the cells
     # ----------------------------------------------------
     # visualisation subroutine
-    vis = prepare_visualisation(ni, do_vtk=true, pictures = true,  pvd_name = "Subduction2D", data_folder = "Subduction2D_SZU2019/data", JRversion = "Subduction2D_JRv0.8.1_QS", version=version, save_particle_points = false, vtk_every = 25,  particle_vtk_every = 25, picture_every = 25)
+    vis = prepare_visualisation(ni, do_vtk=true, pictures = true,  pvd_name = "Subduction2D", data_folder = "Subduction2D_SZU2019/data", JRversion = "Subduction2D_JRv0.8.2_QS", version=version, save_particle_points = false, vtk_every = 25,  particle_vtk_every = 25, picture_every = 25)
 
     let
         dx, dz = Array(grid.di.vertex[1]), Array(grid.di.vertex[2])

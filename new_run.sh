@@ -1,8 +1,10 @@
 #!/bin/bash
-# Usage: bash new_run.sh [-a] [-v <version_name>]
+# Usage: bash new_run.sh [-a] [-d <driver.jl>] [-v <version_name>]
 # Run from the project root (Subduction2D/)
 #   -a          adjoint model: use the driver files AND Project/Manifest.toml from
 #               Subduction2D_SZU2019_sens/ (default: Subduction2D_SZU2019/ + root Project/Manifest)
+#   -d <file>   main driver script in the template folder (default Subduction2D.jl), e.g.
+#               -d Subduction2D_test.jl; it is copied into the run folder as Subduction2D.jl
 #   -v <name>   name of the run directory / job (default: timestamp, e.g. run_20261124_1530)
 #   -h          show this help
 #
@@ -13,13 +15,15 @@
 # This script solves the issue that Eejit uses the input files as the model is started.
 # This is an issue when there's a queue and older runs use the newly overwritten input files.
 
-usage() { echo "Usage: bash new_run.sh [-a] [-v <version_name>]"; }
+usage() { echo "Usage: bash new_run.sh [-a] [-d <driver.jl>] [-v <version_name>]"; }
 
 VERSION=""
 ADJOINT=false
-while getopts ":av:h" opt; do
+DRIVER="Subduction2D.jl"
+while getopts ":ad:v:h" opt; do
     case $opt in
         a) ADJOINT=true ;;
+        d) DRIVER=$OPTARG ;;
         v) VERSION=$OPTARG ;;
         h) usage; exit 0 ;;
         :) echo "Error: -$OPTARG requires an argument"; usage; exit 1 ;;
@@ -56,9 +60,10 @@ else
     TEMPLATE_DIR="Subduction2D_SZU2019"        # driver files; Project/Manifest.toml from root
 fi
 ENV_DIR=$($ADJOINT && echo "$TEMPLATE_DIR" || echo ".")
-OUTDIR="$TEMPLATE_DIR/data/Subduction2D_JRv0.8.1_QS/$VERSION"
+OUTDIR="$TEMPLATE_DIR/data/Subduction2D_JRv0.8.2_QS/$VERSION"
 DRIVERS="Subduction2D.jl Subduction2D_setup.jl Subduction2D_rheology.jl"
 
+[ -f "$TEMPLATE_DIR/$DRIVER" ] || { echo "Error: $TEMPLATE_DIR/$DRIVER not found"; exit 1; }
 for f in $DRIVERS; do
     [ -f "$TEMPLATE_DIR/$f" ] || { echo "Error: $TEMPLATE_DIR/$f not found"; exit 1; }
 done
@@ -72,8 +77,9 @@ fi
 # Create run directory
 mkdir -p "$OUTDIR"
 
-# Copy driver files
+# Copy driver files; the chosen main driver (-d) becomes Subduction2D.jl, which the job runs
 for f in $DRIVERS; do cp "$TEMPLATE_DIR/$f" "$OUTDIR/"; done
+cp "$TEMPLATE_DIR/$DRIVER" "$OUTDIR/Subduction2D.jl"
 
 # Copy the Julia environment. Relative `path = "..."` sources (e.g. ../JustRelax.jl) are made
 # absolute, since they would otherwise be resolved relative to the run folder.
@@ -110,6 +116,7 @@ cp -r LocalModules "$OUTDIR/"
   echo "date: $(date -Iseconds)"
   echo "user: $USER"
   echo "model: $($ADJOINT && echo adjoint || echo forward) ($TEMPLATE_DIR, environment from $ENV_DIR)"
+  echo "driver: $TEMPLATE_DIR/$DRIVER (copied as Subduction2D.jl)"
   echo "Subduction2D commit: $(git rev-parse HEAD)"; git status --porcelain
   justrelax_provenance "$OUTDIR/Manifest.toml"
   echo "julia: $(command -v julia), $(julia --version)"
