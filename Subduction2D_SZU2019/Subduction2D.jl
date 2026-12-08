@@ -298,7 +298,7 @@ function main(
             iterMax = 1.0e4,               # inner (DR) iterations per outer pass
             rel_drop = 1.0e-1,             # inner-solve residual drop per outer pass
             nout = 5,                      # residual check / pseudo-time-step refresh interval
-            # anderson_PH = 3,  # off (v0.411): Anderson on P may push DP-plastic trench cells across yield; v0.400 ran without it
+            anderson_PH = 3,               # Anderson on P (v0.418–v0.421 sweeps: 0–4 unconverged steps per run vs 16–18 without)
             λ_relaxation_PH = 0.5,
             λ_relaxation_DR = 0.5,
             total_iterMax = 1.0e5,         # all iterations per time step
