@@ -132,7 +132,7 @@ function main(
     (; xci, xvi) = grid # nodes at the center and vertices of the cells
     # ----------------------------------------------------
     # visualisation subroutine
-    vis = prepare_visualisation(ni, do_vtk=true, pictures = true,  pvd_name = "Subduction2D", data_folder = "Subduction2D_SZU2019/data", JRversion = "Subduction2D_JRv0.8.1_QS", version=version, save_particle_points = false, vtk_every = 25,  particle_vtk_every = 25, picture_every = 25)
+    vis = prepare_visualisation(ni, do_vtk=true, pictures = true,  pvd_name = "Subduction2D", data_folder = "Subduction2D_SZU2019/data", JRversion = "Subduction2D_JRv0.8.2_QS", version=version, save_particle_points = false, vtk_every = 25,  particle_vtk_every = 25, picture_every = 25)
 
     let
         dx, dz = Array(grid.di.vertex[1]), Array(grid.di.vertex[2])
@@ -298,7 +298,7 @@ function main(
             iterMax = 1.0e4,               # inner (DR) iterations per outer pass
             rel_drop = 1.0e-1,             # inner-solve residual drop per outer pass
             nout = 5,                      # residual check / pseudo-time-step refresh interval
-            # anderson_PH = 3,  # off (v0.411): Anderson on P may push DP-plastic trench cells across yield; v0.400 ran without it
+            anderson_PH = 3,               # Anderson on P (v0.418–v0.421 sweeps: 0–4 unconverged steps per run vs 16–18 without)
             λ_relaxation_PH = 0.5,
             λ_relaxation_DR = 0.5,
             total_iterMax = 1.0e5,         # all iterations per time step
