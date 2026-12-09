@@ -113,7 +113,15 @@ function main(
     ny = 16,
     ref_grid = 0,
     version = nothing,
+    t_end = 4.4,              # Myr: stop when the model time reaches this
+    t_snapshots = (2.0, 4.0), # Myr: keep a full checkpoint at the first step past each time
+    checkpoint_every = 100,   # steps between rolling checkpoints (overwritten; to continue a stopped run)
+    restart_from = nothing,   # checkpoint folder to continue from, or nothing for a fresh start
 )
+    # Restart: read the checkpoint first; its step number decides the rheology, and its
+    # dt, stokes, thermal and particles replace the initial state below.
+    restart = !isnothing(restart_from)
+    checkp = restart ? load_restart(restart_from; nx, ny, ref_grid) : nothing
 
     # Physical domain ------------------------------------
     ni = nx, ny            # number of cells
@@ -132,7 +140,7 @@ function main(
     (; xci, xvi) = grid # nodes at the center and vertices of the cells
     # ----------------------------------------------------
     # visualisation subroutine
-    vis = prepare_visualisation(ni, do_vtk=true, pictures = true,  pvd_name = "Subduction2D", data_folder = "Subduction2D_SZU2019/data", JRversion = "Subduction2D_JRv0.8.2_QS", version=version, save_particle_points = false, vtk_every = 25,  particle_vtk_every = 25, picture_every = 25)
+    vis = prepare_visualisation(ni, do_vtk=true, pictures = true,  pvd_name = "Subduction2D", data_folder = "Subduction2D_SZU2019/data", JRversion = "Subduction2D_JRv0.8.2_QS", version=version, save_particle_points = false, vtk_every = 25,  particle_vtk_every = 25, picture_every = 25, keep_pvd = restart)
 
     let
         dx, dz = Array(grid.di.vertex[1]), Array(grid.di.vertex[2])
@@ -140,8 +148,9 @@ function main(
         println("max cell aspect ratio dx/dz = ", maximum(ar), " at ", Tuple(argmax(ar)))
     end
     # Physical properties using GeoParams ----------------
-    rheology = init_rheologies_start()
-    dt = 25.0e3 * 3600 * 24 * 365 # diffusive CFL timestep limiter
+    # the time loop switches to the full rheology at step 4; a restart past it starts there
+    rheology = (restart && checkp.it >= 4) ? init_rheologies() : init_rheologies_start()
+    dt = restart ? checkp.dt : 25.0e3 * 3600 * 24 * 365 # diffusive CFL timestep limiter
     dt_max = 25e3 * 3600 * 24 * 365 # diffusive CFL timestep limiter
     # ----------------------------------------------------
 
@@ -187,6 +196,11 @@ function main(
     # update_phases_given_markerchain!(pPhases, chain, particles, origin, grid.di, air_phase)
     # # end
 
+    # Restart: replace the initial particles, particle fields (T, phase, stress) and marker chain
+    if restart
+        restore_particles!(particles, particle_args, chain, checkp.pdata)
+        @show extrema(Array(chain.h_vertices))
+    end
     update_phase_ratios!(phase_ratios, particles, pPhases)
     # ----------------------------------------------------
     ϕ = RockRatio(backend, ni)
@@ -195,7 +209,7 @@ function main(
 
     # STOKES ---------------------------------------------
     # Allocate arrays needed for every Stokes problem
-    stokes = StokesArrays(backend, ni)
+    stokes = restart ? PTArray(backend, checkp.stokes) : StokesArrays(backend, ni)
     # previous-step rock fractions on the velocity faces, for fill_new_faces!
     ϕVx_prev, ϕVy_prev = similar(ϕ.Vx), similar(ϕ.Vy)
     size(stokes.V.Vy) == size(ϕ.Vy) .+ (2, 0) && size(stokes.V.Vx) == size(ϕ.Vx) .+ (0, 2) ||
@@ -205,8 +219,12 @@ function main(
     # TEMPERATURE PROFILE --------------------------------
     Ttop = 0 + 273
     Tbot = maximum(T_GMG)
-    thermal = ThermalArrays(backend, ni)
-    vertex2center!(thermal.T, PTArray(backend)(T_GMG); ghost_x = true, ghost_y = true)
+    if restart
+        thermal = PTArray(backend, checkp.thermal)
+    else
+        thermal = ThermalArrays(backend, ni)
+        vertex2center!(thermal.T, PTArray(backend)(T_GMG); ghost_x = true, ghost_y = true)
+    end
 
     thermal_bc = TemperatureBoundaryConditions(;
         # no_flux = (left = true, right = true, top = true, bot = true),
@@ -225,7 +243,9 @@ function main(
     # a scalar or a per-cell dz vector, so it works for both grid modes. A single
     # non-finite ρg cell no longer smears a NaN over the whole column the way the old
     # hand-rolled `reverse(cumsum(reverse(...)))` did.
-    if ref_grid == 0
+    # (a restart keeps the checkpointed pressure and viscosity)
+    if restart
+    elseif ref_grid == 0
         compute_lithostatic_pressure!(stokes.P, ρg[2], di_min[2], igg)
     else
         # Non-uniform vertical spacing: pass the per-cell heights (length ny).
@@ -235,8 +255,10 @@ function main(
     # Rheology
     args0 = (T = thermal.T, P = stokes.P, dt = Inf)
     viscosity_cutoff = (1.0e18, 1.0e24)
-    compute_viscosity!(stokes, phase_ratios, args0, rheology, viscosity_cutoff)
-    center2vertex!(stokes.viscosity.ηv, stokes.viscosity.η)
+    if !restart
+        compute_viscosity!(stokes, phase_ratios, args0, rheology, viscosity_cutoff)
+        center2vertex!(stokes.viscosity.ηv, stokes.viscosity.η)
+    end
     # ----------------------------------------------------
 
     # PT coefficients for thermal diffusion
@@ -254,7 +276,7 @@ function main(
     update_halo!(@velocity(stokes)...)
 
     # visualization prep moved to LocalModules/visualisation.jl
-    centroid2particle!(pT, thermal.T, particles)
+    restart || centroid2particle!(pT, thermal.T, particles) # a restart keeps the particle temperatures
 
     # variational DYREL: ϕ (rock ratio from the marker chain) eliminates air rows
     # ϵ = 1e-2: solve_VariationalDYREL! measures an ABSOLUTE scale-normalised residual
@@ -265,13 +287,14 @@ function main(
     dt₀ = similar(thermal.T)
 
     # Time loop
-    t, it = 0.0, 0
+    t, it = restart ? (checkp.t, checkp.it) : (0.0, 0)
+    checkp = nothing # free the host copy of the checkpoint (particles alone are ~1 GB)
 
     # per-step surface output in the SZU2019 marker-track layout
-    surface_io = open_surface_track(joinpath(vis.vtk_dir, "surface_track.txt"))
+    surface_io = open_surface_track(joinpath(vis.vtk_dir, "surface_track.txt"); append = restart)
     # For asynchronous figure making
     fig_task = nothing
-    while t < 4.4e6 * (3600 * 24 * 365.25)  # run only for 4 Myrs
+    while t < t_end * SECONDS_PER_MYR
         if it == 4
             rheology = init_rheologies()
         end
@@ -450,6 +473,17 @@ function main(
         t += dt
         # stdout is block-buffered when redirected to the Slurm log; flush so it updates every step
         flush(stdout); flush(stderr)
+
+        # Checkpoints: a kept snapshot at the first step past each time in t_snapshots, and a
+        # rolling one in vis.checkpoint (to continue a stopped run: RESTART_FROM=<run>/checkpoint)
+        for ts in t_snapshots
+            if t - dt < ts * SECONDS_PER_MYR <= t
+                write_checkpoint(joinpath(vis.checkpoint, "snapshot_$(ts)Myr"), stokes, thermal, particles, particle_args, pPhases, phase_ratios, chain, t, dt, it; nx, ny, ref_grid, version)
+            end
+        end
+        if rem(it, checkpoint_every) == 0
+            write_checkpoint(vis.checkpoint, stokes, thermal, particles, particle_args, pPhases, phase_ratios, chain, t, dt, it; nx, ny, ref_grid, version)
+        end
         ### PARAVIEW PLOTTING
         if it == 1 || rem(it, 25) == 0
             checkpointing_hdf5(vis.checkpoint, stokes, thermal.T, t, dt)
@@ -649,6 +683,19 @@ li, origin, phases_GMG, T_GMG, (xv, yv) = GMG_subduction_2D_with_coords(
 )
 
 # Initialize MPI grid (or not)
+# Restart: RESTART_FROM=<checkpoint folder> (e.g. a stopped run's checkpoint/), else the
+# `restart_from` folder that `new_run.sh -r` copies into the run folder, else a fresh start
+restart_from = let d = get(ENV, "RESTART_FROM", "")
+    if !isempty(d)
+        d
+    elseif isdir(joinpath(@__DIR__, "restart_from"))
+        joinpath(@__DIR__, "restart_from")
+    else
+        nothing
+    end
+end
+println("restart_from = $restart_from")
+
 igg = if !(JustRelax.MPI.Initialized()) # initialize (or not) MPI grid
     IGG(init_global_grid(nx, ny, 1; init_MPI = true)...)
 else
@@ -666,5 +713,6 @@ main(
     ny = ny,
     version = version,
     ref_grid = ref_grid,
+    restart_from = restart_from,
 );
 

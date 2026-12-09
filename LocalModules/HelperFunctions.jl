@@ -1,11 +1,12 @@
 # PREPARE VISUALIZATION SETTINGS
-function prepare_visualisation(ni; do_vtk=true, pictures = true,  pvd_name = "Subduction2D", data_folder = "Subduction2D_SZU2019/data", JRversion = "Subduction2D_JRv0.8.2_QS", version=nothing, save_particle_points = false, vtk_every = 25,  particle_vtk_every = 25, picture_every = 25)
+function prepare_visualisation(ni; do_vtk=true, pictures = true,  pvd_name = "Subduction2D", data_folder = "Subduction2D_SZU2019/data", JRversion = "Subduction2D_JRv0.8.2_QS", version=nothing, save_particle_points = false, vtk_every = 25,  particle_vtk_every = 25, picture_every = 25, keep_pvd = false)
     figdir   = joinpath(data_folder, JRversion, version)
     checkpoint = joinpath(figdir, "checkpoint")
     take(checkpoint)
     vtk_dir = joinpath(figdir, "vtk")
     if do_vtk == true
-        if isfile(joinpath(vtk_dir, "$pvd_name.pvd"))
+        # a restart in the same run folder keeps the ParaView collection and appends to it
+        if !keep_pvd && isfile(joinpath(vtk_dir, "$pvd_name.pvd"))
             rm(joinpath(vtk_dir, "$pvd_name.pvd"))
         end
         take(vtk_dir)
@@ -127,7 +128,9 @@ Open the per-step surface-track file and write its header. The rows follow the S
 marker-track column order (`eachdt_markertrack_lphr0.txt`), so the same loaders read both;
 `#` header lines are skipped by `np.loadtxt`.
 """
-function open_surface_track(path)
+function open_surface_track(path; append = false)
+    # a restart continues an existing track (same run folder) without a second header
+    append && isfile(path) && return open(path, "a")
     io = open(path, "w")
     println(io, "# time_s x_m depth_m exx_1_s exy_1_s phase dt_s vertex_id vx_m_s vy_m_s")
     println(io, "# columns 1-8 as SZU2019 (exx, exy = strain-rate components); columns 9-10 added: velocity")
@@ -209,4 +212,88 @@ function topo_y(x_km::Real)
         t = (x_km - x_left) / (x_right - x_left)
         return z_left + t * (z_right - z_left)
     end
+end
+# ------------------------------------------------------------------------------------
+# CHECKPOINT / RESTART
+# A checkpoint is a folder with two files: `checkpoint.jld2` (JustRelax: stokes, thermal)
+# and `particles_checkpoint.jld2` (JustPIC: particles, particle fields, marker chain, plus
+# `it` and the grid size, used to check a restart). Both hold the same t, dt and it.
+# ------------------------------------------------------------------------------------
+const SECONDS_PER_MYR = 1.0e6 * 3600 * 24 * 365.25
+
+function write_checkpoint(dst, stokes, thermal, particles, particle_args, pPhases, phase_ratios, chain, t, dt, it; nx, ny, ref_grid, version)
+    t_write = @elapsed begin
+        checkpointing_jld2(dst, stokes, thermal, t, dt; it = it)
+        JustPIC.checkpointing_particles(
+            dst, particles;
+            phases = pPhases, phase_ratios = phase_ratios, chain = chain, particle_args = particle_args,
+            t = t, dt = dt, it = it, nx = nx, ny = ny, ref_grid = ref_grid, version = string(version),
+        )
+    end
+    println("checkpoint written: $dst (step $it, t = $(round(t / SECONDS_PER_MYR; digits = 4)) Myr, $(round(t_write; digits = 1)) s)")
+    return nothing
+end
+
+# Read a checkpoint folder (CPU copies) and check it matches the current grid. Returns a
+# NamedTuple; `pdata` is the raw JustPIC payload, for `restore_particles!`.
+function load_restart(src; nx, ny, ref_grid)
+    isdir(src) || error("restart: checkpoint folder `$src` does not exist")
+    pfile = joinpath(src, "particles_checkpoint.jld2")
+    isfile(pfile) || error("restart: no particles_checkpoint.jld2 in `$src`")
+    pdata = JustPIC.load_checkpoint(pfile)
+    for key in ("it", "nx", "ny", "ref_grid", "chain", "particle_args")
+        haskey(pdata, key) && pdata[key] !== nothing ||
+            error("restart: `$pfile` has no `$key`; was it written by write_checkpoint?")
+    end
+    (pdata["nx"], pdata["ny"], pdata["ref_grid"]) == (nx, ny, ref_grid) || error(
+        "restart: checkpoint grid (nx, ny, ref_grid) = $((pdata["nx"], pdata["ny"], pdata["ref_grid"])) " *
+            "does not match this run's $((nx, ny, ref_grid))"
+    )
+    stokes, thermal, t, dt = load_checkpoint_jld2(src)
+    # the two files are written one after the other; a crash in between leaves them out of step
+    (t, dt) == (pdata["time"], pdata["timestep"]) || error(
+        "restart: checkpoint.jld2 (t = $t) and particles_checkpoint.jld2 (t = $(pdata["time"])) in `$src` are from different steps"
+    )
+    thermal === nothing && error("restart: `$src/checkpoint.jld2` has no thermal arrays")
+    println("restarting from $src: step $(pdata["it"]), t = $(round(t / SECONDS_PER_MYR; digits = 4)) Myr, written by run $(get(pdata, "version", "?"))")
+    return (; pdata, stokes, thermal, t, dt, it = pdata["it"])
+end
+
+# Overwrite freshly initialised particles, particle fields and marker chain with the
+# checkpointed ones. Copying into the new (device) containers keeps the grid and backend of
+# this run, so no host/device conversion of the JustPIC structs is needed.
+# A CellArray is copied through its flat `data`, plain (Cu)Arrays as they are (dispatch, not
+# `hasproperty(x, :data)`: a CuArray has a `data` field too). CPU CellArrays (block length 1)
+# store data as (1, cell size, ncells), CUDA ones (block length 0) as (ncells, cell size, 1):
+# convert like JustPIC's own CuArray(::CellArray) does, with permutedims(data, (3, 2, 1)).
+_blocklength(::JustPIC.CellArrays.CellArray{T, N, B}) where {T, N, B} = B
+_source_data(dst, src) = src
+function _source_data(dst::JustPIC.CellArrays.CellArray, src::JustPIC.CellArrays.CellArray)
+    _blocklength(dst) == _blocklength(src) && return src.data
+    return permutedims(src.data, (3, 2, 1))
+end
+_raw(x) = x
+_raw(x::JustPIC.CellArrays.CellArray) = x.data
+function _restore!(dst, src, name)
+    d, s = _raw(dst), _source_data(dst, src)
+    size(d) == size(s) || error("restart: $name has size $(size(s)) in the checkpoint, $(size(d)) here")
+    copyto!(d, s)
+    return nothing
+end
+
+function restore_particles!(particles, particle_args, chain, pdata)
+    p = pdata["particles"]
+    foreach(i -> _restore!(particles.coords[i], p.coords[i], "particle coords[$i]"), eachindex(particles.coords))
+    _restore!(particles.index, p.index, "particle index")
+    args = pdata["particle_args"]
+    length(args) == length(particle_args) ||
+        error("restart: $(length(args)) particle fields in the checkpoint, $(length(particle_args)) here")
+    foreach(i -> _restore!(particle_args[i], args[i], "particle field $i"), eachindex(particle_args))
+    c = pdata["chain"]
+    foreach(i -> _restore!(chain.coords[i], c.coords[i], "chain coords[$i]"), eachindex(chain.coords))
+    foreach(i -> _restore!(chain.coords0[i], c.coords0[i], "chain coords0[$i]"), eachindex(chain.coords0))
+    _restore!(chain.h_vertices, c.h_vertices, "chain h_vertices")
+    _restore!(chain.h_vertices0, c.h_vertices0, "chain h_vertices0")
+    _restore!(chain.index, c.index, "chain index")
+    return nothing
 end
