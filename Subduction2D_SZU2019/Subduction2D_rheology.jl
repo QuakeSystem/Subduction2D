@@ -30,7 +30,7 @@ function init_rheologies()
         SetMaterialParams(; Name="Mantle1_DRY_0",
             Phase=1,
             # Density = PT_Density(; ρ0 = 3.3e3, α = α, β = 0/kbar, T0 = 20C),
-            Density = PT_Density(; ρ0 = 3.2e3, α = α, β = 0.0e0, T0 = 273 + 1474),
+            Density = PT_Density(; ρ0 = 3.3e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was ρ0 3200 at 1747 K, α 2.4e-5, β 0
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
             Conductivity=ConstantConductivity(; k=2.5),
             # # Conductivity=TP_Conductivity(;
@@ -73,7 +73,7 @@ function init_rheologies()
         SetMaterialParams(; Name="Mantle_Weak_zone",
             Phase=3, #4, #Making phases contiguous (28 jan, v0.76)
             # Density = PT_Density(; ρ0 = 3.3e3, α = α, β = 0/kbar, T0 = 20C),
-            Density = PT_Density(; ρ0 = 3.2e3, α = α, β = 0.0e0, T0 = 273 + 1474),
+            Density = PT_Density(; ρ0 = 3.3e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was ρ0 3200 at 1747 K, α 2.4e-5, β 0
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
             Conductivity=ConstantConductivity(; k=2.5),
             # # Conductivity=TP_Conductivity(;
@@ -106,7 +106,7 @@ function init_rheologies()
         #       /Basalts_WET_QUARTZITE_RANALLI_1995
         SetMaterialParams(; Name="Hydrated_fractured_top_oceanic_crust_Thrust_Interface",
             Phase=4, #5, #Making phases contiguous (28 jan, v0.76)
-            Density=ConstantDensity(ρ=3000), # Can and should be expanded to PT_Density
+            Density = PT_Density(; ρ0 = 3.0e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 3000
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
             Conductivity=ConstantConductivity(; k=2.5),
             # # Conductivity=TP_Conductivity(;
@@ -126,7 +126,7 @@ function init_rheologies()
                 ),
                 DruckerPrager_regularised(;
                     C=6e6, # SZU2019 init.t3c rock 7 (was 1e6)
-                    ϕ=asind(0.5*(1-λ_weak)), # Only value not exactly same as SZU2019, as mu there is 10 (??)
+                    ϕ=asind(0.15), # SZU2019 geodynamic phase: i2evps_omp.c sets rock 7 friction to static_fric_ini = 0.15 (init.t3c 0.025 is overridden; slip-rate factor 0.3-1 not representable); was 0.5*(1-λ_weak) = 0.025
                     η_vp=η_vp,
                     Ψ = Ψ)
             )),
@@ -137,7 +137,7 @@ function init_rheologies()
         #       /Basic_Crust2_An75_Ranalli1995
         SetMaterialParams(; Name="Oceanic_Crust_(Gabbro)",
             Phase=5, # 6, #Making phases contiguous (28 jan, v0.76)
-            Density=ConstantDensity(ρ=3000), # Can and should be expanded to PT_Density
+            Density = PT_Density(; ρ0 = 3.0e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 3000
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
             Conductivity=ConstantConductivity(; k=2.5),
             # # Conductivity=TP_Conductivity(;
@@ -168,7 +168,7 @@ function init_rheologies()
         #       /Felsic_Crust1_WET_QUARTZITE_RANALLI_1995
         SetMaterialParams(; Name="Felsic_Crust1",
             Phase=6, # 7, #Making phases contiguous (28 jan, v0.76)
-            Density=ConstantDensity(ρ=2700), # Can and should be expanded to PT_Density
+            Density = PT_Density(; ρ0 = 2.7e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 2700
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
             Conductivity=ConstantConductivity(; k=2.5),
             # # Conductivity=TP_Conductivity(;
@@ -199,7 +199,7 @@ function init_rheologies()
         #       /Sediments2_WET_QUARTZITE_RANALLI_1995
         SetMaterialParams(; Name="Passive_margin_sediments2",
             Phase=7, # 9,#Making phases contiguous (28 jan, v0.76)
-            Density=ConstantDensity(ρ=2600), # Can and should be expanded to PT_Density
+            Density = PT_Density(; ρ0 = 2.6e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 2600
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
             Conductivity=ConstantConductivity(; k=2.5),
             # # Conductivity=TP_Conductivity(;
@@ -244,7 +244,7 @@ function init_rheologies_start()
         SetMaterialParams(; Name="Mantle1_DRY_0",
             Phase=1,
             # Density = PT_Density(; ρ0 = 3.3e3, α = α, β = 0/kbar, T0 = 20C),
-            Density = PT_Density(; ρ0 = 3.2e3, α = α, β = 0.0e0, T0 = 273 + 1474),
+            Density = PT_Density(; ρ0 = 3.3e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was ρ0 3200 at 1747 K, α 2.4e-5, β 0
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
             Conductivity=ConstantConductivity(; k=2.5),
             # # Conductivity=TP_Conductivity(;
@@ -272,7 +272,7 @@ function init_rheologies_start()
         SetMaterialParams(; Name="Mantle_Weak_zone",
             Phase=3, #4, #Making phases contiguous (28 jan, v0.76)
             # Density = PT_Density(; ρ0 = 3.3e3, α = α, β = 0/kbar, T0 = 20C),
-            Density = PT_Density(; ρ0 = 3.2e3, α = α, β = 0.0e0, T0 = 273 + 1474),
+            Density = PT_Density(; ρ0 = 3.3e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was ρ0 3200 at 1747 K, α 2.4e-5, β 0
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
             Conductivity=ConstantConductivity(; k=2.5),
             # # Conductivity=TP_Conductivity(;
@@ -290,7 +290,7 @@ function init_rheologies_start()
         #       /Basalts_WET_QUARTZITE_RANALLI_1995
         SetMaterialParams(; Name="Hydrated_fractured_top_oceanic_crust_Thrust_Interface",
             Phase=4, #5, #Making phases contiguous (28 jan, v0.76)
-            Density=ConstantDensity(ρ=3000), # Can and should be expanded to PT_Density
+            Density = PT_Density(; ρ0 = 3.0e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 3000
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
             Conductivity=ConstantConductivity(; k=2.5),
             # # Conductivity=TP_Conductivity(;
@@ -307,7 +307,7 @@ function init_rheologies_start()
         #       /Basic_Crust2_An75_Ranalli1995
         SetMaterialParams(; Name="Oceanic_Crust_(Gabbro)",
             Phase=5, # 6, #Making phases contiguous (28 jan, v0.76)
-            Density=ConstantDensity(ρ=3000), # Can and should be expanded to PT_Density
+            Density = PT_Density(; ρ0 = 3.0e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 3000
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
             Conductivity=ConstantConductivity(; k=2.5),
             # # Conductivity=TP_Conductivity(;
@@ -324,7 +324,7 @@ function init_rheologies_start()
         #       /Felsic_Crust1_WET_QUARTZITE_RANALLI_1995
         SetMaterialParams(; Name="Felsic_Crust1",
             Phase=6, # 7, #Making phases contiguous (28 jan, v0.76)
-            Density=ConstantDensity(ρ=2700), # Can and should be expanded to PT_Density
+            Density = PT_Density(; ρ0 = 2.7e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 2700
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
             Conductivity=ConstantConductivity(; k=2.5),
             # # Conductivity=TP_Conductivity(;
@@ -341,7 +341,7 @@ function init_rheologies_start()
         #       /Sediments2_WET_QUARTZITE_RANALLI_1995
         SetMaterialParams(; Name="Passive_margin_sediments2",
             Phase=7, # 9,#Making phases contiguous (28 jan, v0.76)
-            Density=ConstantDensity(ρ=2600), # Can and should be expanded to PT_Density
+            Density = PT_Density(; ρ0 = 2.6e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 2600
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
             Conductivity=ConstantConductivity(; k=2.5),
             # # Conductivity=TP_Conductivity(;
