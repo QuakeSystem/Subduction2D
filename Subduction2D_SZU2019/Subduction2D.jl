@@ -254,7 +254,7 @@ function main(
 
     # Rheology
     args0 = (T = thermal.T, P = stokes.P, dt = Inf)
-    viscosity_cutoff = (1.0e18, 1.0e24)
+    viscosity_cutoff = (1.0e18, 1.0e25)
     if !restart
         compute_viscosity!(stokes, phase_ratios, args0, rheology, viscosity_cutoff)
         center2vertex!(stokes.viscosity.ηv, stokes.viscosity.η)
@@ -320,7 +320,7 @@ function main(
             verbose_DR = false,
             iterMax = 1.0e4,               # inner (DR) iterations per outer pass
             rel_drop = 1.0e-1,             # inner-solve residual drop per outer pass
-            nout = 5,                      # residual check / pseudo-time-step refresh interval
+            nout = 100,                      # residual check / pseudo-time-step refresh interval
             anderson_PH = 3,               # Anderson on P (v0.418–v0.421 sweeps: 0–4 unconverged steps per run vs 16–18 without)
             λ_relaxation_PH = 0.5,
             λ_relaxation_DR = 0.5,

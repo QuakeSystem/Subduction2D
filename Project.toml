@@ -48,7 +48,8 @@ WriteVTK = "64499a7a-5c06-52f2-abe2-ccb03c286192"
 # For a tagged fork version: comment out the line above, set `rev` below, then run
 #   julia --project=. -e 'using Pkg; Pkg.update("JustRelax")'
 # (Pkg.resolve() alone only rewrites the label in Manifest.toml, not the code it points to)
-JustRelax = {url = "https://github.com/QuakeSystem/JustRelax.jl", rev = "v0.8.2-QS"}
+# JustRelax = {url = "https://github.com/QuakeSystem/JustRelax.jl", rev = "v0.8.2-QS"}
+JustRelax = {url = "https://github.com/PTsolvers/JustRelax.jl", rev = "main"}
 
 [extras]
 CUDA_Runtime_jll = "76a88914-d11a-5bdc-97e0-2f5a05c973a2"

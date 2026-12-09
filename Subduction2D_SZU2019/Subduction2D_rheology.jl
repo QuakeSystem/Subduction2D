@@ -42,6 +42,7 @@ function init_rheologies()
             CompositeRheology=CompositeRheology((
                 ConstantElasticity(; G=6.7e10, ν = ν),
                 DislocationCreep(;
+                Apparatus=GeoParams.Invariant, # SZU2019 NU0 is per second invariant (A = 1/NU0); the default AxialCompression made creep 3–8x faster
                 A=2.513e-17,
                 E=5.32e5,
                 V=8.0e-6,
@@ -84,13 +85,14 @@ function init_rheologies()
             CompositeRheology=CompositeRheology((
                 ConstantElasticity(; G=6.7e10, ν = ν),
                 DislocationCreep(;
+                Apparatus=GeoParams.Invariant, # SZU2019 NU0 is per second invariant (A = 1/NU0); the default AxialCompression made creep 3–8x faster
                 A=1.9960e-21,
                 E=4.7e5,
                 V=8.0e-6,
                 n=4,
                 ),
                 DruckerPrager_regularised(;
-                    C=1e6, # edit v0.101
+                    C=1e7, # SZU2019 init.t3c rock 12 (was 1e6 since v0.101)
                     ϕ=asind(0.100*(1-λ_weak)),
                     η_vp=η_vp,
                     Ψ = Ψ
@@ -116,13 +118,14 @@ function init_rheologies()
             CompositeRheology=CompositeRheology((
                 ConstantElasticity(; G=2.5e10, ν = ν),
                 DislocationCreep(;
+                Apparatus=GeoParams.Invariant, # SZU2019 NU0 is per second invariant (A = 1/NU0); the default AxialCompression made creep 3–8x faster
                 A=5.076142131979696e-18,
                 E=1.54e5,
                 V=8.0e-6,
                 n=2.3,
                 ),
                 DruckerPrager_regularised(;
-                    C=1e6,
+                    C=6e6, # SZU2019 init.t3c rock 7 (was 1e6)
                     ϕ=asind(0.5*(1-λ_weak)), # Only value not exactly same as SZU2019, as mu there is 10 (??)
                     η_vp=η_vp,
                     Ψ = Ψ)
@@ -146,6 +149,7 @@ function init_rheologies()
             CompositeRheology=CompositeRheology((
                 ConstantElasticity(; G=2.5e10, ν = ν),
                 DislocationCreep(;
+                Apparatus=GeoParams.Invariant, # SZU2019 NU0 is per second invariant (A = 1/NU0); the default AxialCompression made creep 3–8x faster
                 A=2.0833333333333332e-23,
                 E=2.38e5,
                 V=8.0e-6,
@@ -176,6 +180,7 @@ function init_rheologies()
             CompositeRheology=CompositeRheology((
                 ConstantElasticity(; G=2.5e10, ν = ν),
                 DislocationCreep(;
+                Apparatus=GeoParams.Invariant, # SZU2019 NU0 is per second invariant (A = 1/NU0); the default AxialCompression made creep 3–8x faster
                 A=5.076142131979696e-18,
                 E=1.54e5,
                 V=12e-6,
@@ -206,6 +211,7 @@ function init_rheologies()
             CompositeRheology=CompositeRheology((
                 ConstantElasticity(; G=1.0e10, ν = ν),
                 DislocationCreep(;
+                Apparatus=GeoParams.Invariant, # SZU2019 NU0 is per second invariant (A = 1/NU0); the default AxialCompression made creep 3–8x faster
                 A=5.076142131979696e-18,
                 E=1.54e5,
                 V=8e-6,
