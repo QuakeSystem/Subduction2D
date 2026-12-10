@@ -10,7 +10,7 @@
 #SBATCH -o job.%N.%j.%x.out  # STDOUT
 #SBATCH -e job.%N.%j.%x.err  # STDERR
 #SBATCH --job-name __JOB_NAME__
-#SBATCH -t 30-00:00:00
+#SBATCH -t 06:00:00   # v0.422 (4.4 Myr) took 1h14; a 30-day limit blocks backfill on gpu6000
 #SBATCH --mem-per-gpu=20G
 
 

@@ -6,7 +6,7 @@ using GeoParams.MaterialParameters
 Below function added to combine all rheologies used in SZU2019 model. No need for modularity currently.
 
     1. Function has been edited to make phase numbers contiguous (28 jan, v0.76)
-    2. Conductivity parameter d is currently not sufficient. Some error in conversion between SZU2019 and GeoParams / Gerya's values.
+    2. Conductivity (v0.431): TP_Conductivity with SZU2019 kt, kf, c = 77, d = 4e-11/Pa (SZU kp 4e-6/bar). The old commented value 4e-6*1e-5*1e-6 had an extra 1e-6.
     3. Rheology names are kept the same as in SZU2019 for clarity.
 
 =#
@@ -32,12 +32,7 @@ function init_rheologies()
             # Density = PT_Density(; ρ0 = 3.3e3, α = α, β = 0/kbar, T0 = 20C),
             Density = PT_Density(; ρ0 = 3.3e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was ρ0 3200 at 1747 K, α 2.4e-5, β 0
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
-            Conductivity=ConstantConductivity(; k=2.5),
-            # # Conductivity=TP_Conductivity(;
-            # #     a=0.73e0,
-            # #     b=12.93e2,
-            # #     d=4e-6 * 1e-5 * 1e-6,
-            # ),
+            Conductivity=TP_Conductivity(; a=0.73, b=1293.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rocks 9/10: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
             RadioactiveHeat=ConstantRadioactiveHeat(; H_r=2.20E-08), # W/m3
             CompositeRheology=CompositeRheology((
                 ConstantElasticity(; G=6.7e10, ν = ν),
@@ -75,12 +70,7 @@ function init_rheologies()
             # Density = PT_Density(; ρ0 = 3.3e3, α = α, β = 0/kbar, T0 = 20C),
             Density = PT_Density(; ρ0 = 3.3e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was ρ0 3200 at 1747 K, α 2.4e-5, β 0
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
-            Conductivity=ConstantConductivity(; k=2.5),
-            # # Conductivity=TP_Conductivity(;
-            # #     a=0.73e0,
-            # #     b=12.93e2,
-            # #     d=4.00e-6 * 1e-5 * 1e-6,
-            # ),
+            Conductivity=TP_Conductivity(; a=0.73, b=1293.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rock 12: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
             RadioactiveHeat=ConstantRadioactiveHeat(; H_r=2.20e-08), # W/m3
             CompositeRheology=CompositeRheology((
                 ConstantElasticity(; G=6.7e10, ν = ν),
@@ -108,12 +98,7 @@ function init_rheologies()
             Phase=4, #5, #Making phases contiguous (28 jan, v0.76)
             Density = PT_Density(; ρ0 = 3.0e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 3000
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
-            Conductivity=ConstantConductivity(; k=2.5),
-            # # Conductivity=TP_Conductivity(;
-            # #     a=1.18e0,
-            # #     b=4.74e2,
-            # #     d=4.00e-6 * 1e-5 * 1e-6,
-            # # ),
+            Conductivity=TP_Conductivity(; a=1.18, b=474.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rock 7: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
             RadioactiveHeat=ConstantRadioactiveHeat(; H_r=0.25e-06), # W/m3
             CompositeRheology=CompositeRheology((
                 ConstantElasticity(; G=2.5e10, ν = ν),
@@ -139,12 +124,7 @@ function init_rheologies()
             Phase=5, # 6, #Making phases contiguous (28 jan, v0.76)
             Density = PT_Density(; ρ0 = 3.0e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 3000
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
-            Conductivity=ConstantConductivity(; k=2.5),
-            # # Conductivity=TP_Conductivity(;
-            # #     a=1.18e0,
-            # #     b=4.74e2,
-            # #     d=4.00e-6 * 1e-5 * 1e-6,
-            # # ),
+            Conductivity=TP_Conductivity(; a=1.18, b=474.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rock 8: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
             RadioactiveHeat=ConstantRadioactiveHeat(; H_r=0.25e-06), # W/m3
             CompositeRheology=CompositeRheology((
                 ConstantElasticity(; G=2.5e10, ν = ν),
@@ -170,12 +150,7 @@ function init_rheologies()
             Phase=6, # 7, #Making phases contiguous (28 jan, v0.76)
             Density = PT_Density(; ρ0 = 2.7e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 2700
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
-            Conductivity=ConstantConductivity(; k=2.5),
-            # # Conductivity=TP_Conductivity(;
-            # #     a=0.64e0,
-            # #     b=8.07e2,
-            # #     d=4.00e-6 * 1e-5 * 1e-6,
-            # # ),
+            Conductivity=TP_Conductivity(; a=0.64, b=807.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rocks 5/6: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
             RadioactiveHeat=ConstantRadioactiveHeat(; H_r=1.00e-06), # W/m3
             CompositeRheology=CompositeRheology((
                 ConstantElasticity(; G=2.5e10, ν = ν),
@@ -201,12 +176,7 @@ function init_rheologies()
             Phase=7, # 9,#Making phases contiguous (28 jan, v0.76)
             Density = PT_Density(; ρ0 = 2.6e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 2600
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
-            Conductivity=ConstantConductivity(; k=2.5),
-            # # Conductivity=TP_Conductivity(;
-            # #     a=0.64e0,
-            # #     b=8.07e2,
-            # #     d=4.00e-6 * 1e-5 * 1e-6,
-            # # ),
+            Conductivity=TP_Conductivity(; a=0.64, b=807.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rocks 3/4: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
             RadioactiveHeat=ConstantRadioactiveHeat(; H_r=2.00e-06), # W/m3
             CompositeRheology=CompositeRheology((
                 ConstantElasticity(; G=1.0e10, ν = ν),
@@ -246,12 +216,7 @@ function init_rheologies_start()
             # Density = PT_Density(; ρ0 = 3.3e3, α = α, β = 0/kbar, T0 = 20C),
             Density = PT_Density(; ρ0 = 3.3e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was ρ0 3200 at 1747 K, α 2.4e-5, β 0
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
-            Conductivity=ConstantConductivity(; k=2.5),
-            # # Conductivity=TP_Conductivity(;
-            # #     a=0.73e0,
-            # #     b=12.93e2,
-            # #     d=4e-6 * 1e-5 * 1e-6,
-            # ),
+            Conductivity=TP_Conductivity(; a=0.73, b=1293.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rocks 9/10: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
             RadioactiveHeat=ConstantRadioactiveHeat(; H_r=2.20E-08), # W/m3
             CompositeRheology=CompositeRheology((LinearViscous(; η=1.00E+22),)),
         ),
@@ -274,12 +239,7 @@ function init_rheologies_start()
             # Density = PT_Density(; ρ0 = 3.3e3, α = α, β = 0/kbar, T0 = 20C),
             Density = PT_Density(; ρ0 = 3.3e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was ρ0 3200 at 1747 K, α 2.4e-5, β 0
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
-            Conductivity=ConstantConductivity(; k=2.5),
-            # # Conductivity=TP_Conductivity(;
-            # #     a=0.73e0,
-            # #     b=12.93e2,
-            # #     d=4.00e-6 * 1e-5 * 1e-6,
-            # ),
+            Conductivity=TP_Conductivity(; a=0.73, b=1293.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rock 12: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
             RadioactiveHeat=ConstantRadioactiveHeat(; H_r=2.20e-08), # W/m3
             CompositeRheology=CompositeRheology((LinearViscous(; η=1.00E+22),)),
         ),
@@ -292,12 +252,7 @@ function init_rheologies_start()
             Phase=4, #5, #Making phases contiguous (28 jan, v0.76)
             Density = PT_Density(; ρ0 = 3.0e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 3000
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
-            Conductivity=ConstantConductivity(; k=2.5),
-            # # Conductivity=TP_Conductivity(;
-            # #     a=1.18e0,
-            # #     b=4.74e2,
-            # #     d=4.00e-6 * 1e-5 * 1e-6,
-            # # ),
+            Conductivity=TP_Conductivity(; a=1.18, b=474.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rock 7: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
             RadioactiveHeat=ConstantRadioactiveHeat(; H_r=0.25e-06), # W/m3
             CompositeRheology=CompositeRheology((LinearViscous(; η=1.00E+22),)),
         ),
@@ -309,12 +264,7 @@ function init_rheologies_start()
             Phase=5, # 6, #Making phases contiguous (28 jan, v0.76)
             Density = PT_Density(; ρ0 = 3.0e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 3000
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
-            Conductivity=ConstantConductivity(; k=2.5),
-            # # Conductivity=TP_Conductivity(;
-            # #     a=1.18e0,
-            # #     b=4.74e2,
-            # #     d=4.00e-6 * 1e-5 * 1e-6,
-            # # ),
+            Conductivity=TP_Conductivity(; a=1.18, b=474.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rock 8: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
             RadioactiveHeat=ConstantRadioactiveHeat(; H_r=0.25e-06), # W/m3
             CompositeRheology=CompositeRheology((LinearViscous(; η=1.00E+22),)),
         ),
@@ -326,12 +276,7 @@ function init_rheologies_start()
             Phase=6, # 7, #Making phases contiguous (28 jan, v0.76)
             Density = PT_Density(; ρ0 = 2.7e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 2700
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
-            Conductivity=ConstantConductivity(; k=2.5),
-            # # Conductivity=TP_Conductivity(;
-            # #     a=0.64e0,
-            # #     b=8.07e2,
-            # #     d=4.00e-6 * 1e-5 * 1e-6,
-            # # ),
+            Conductivity=TP_Conductivity(; a=0.64, b=807.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rocks 5/6: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
             RadioactiveHeat=ConstantRadioactiveHeat(; H_r=1.00e-06), # W/m3
             CompositeRheology=CompositeRheology((LinearViscous(; η=1.00E+22),)),
         ),
@@ -343,12 +288,7 @@ function init_rheologies_start()
             Phase=7, # 9,#Making phases contiguous (28 jan, v0.76)
             Density = PT_Density(; ρ0 = 2.6e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 2600
             HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
-            Conductivity=ConstantConductivity(; k=2.5),
-            # # Conductivity=TP_Conductivity(;
-            # #     a=0.64e0,
-            # #     b=8.07e2,
-            # #     d=4.00e-6 * 1e-5 * 1e-6,
-            # # ),
+            Conductivity=TP_Conductivity(; a=0.64, b=807.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rocks 3/4: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
             RadioactiveHeat=ConstantRadioactiveHeat(; H_r=2.00e-06), # W/m3
             CompositeRheology=CompositeRheology((LinearViscous(; η=1.00E+22),)),
         ),
