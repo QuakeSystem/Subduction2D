@@ -1,4 +1,5 @@
 using GeophysicalModelGenerator
+using SpecialFunctions: erfc
 
 """
 Like `GMG_subduction_2D`, but also returns the non-uniform 1D coordinate vectors
@@ -23,19 +24,7 @@ function GMG_subduction_2D_with_coords(
         verbose::Int = 1,
     )
     model_depth = 400.0 # km
-    Tsurface = 20
-    # Sub-lithospheric mantle follows the model's own adiabat, dT/dz = α g T / Cp
-    # (α, Cp as in Subduction2D_rheology.jl), anchored at Tlab at the LAB.
-    # This gives ~0.38-0.42 K/km, the same as the Katsura (2022) gradient. Katsura's
-    # 1972 K at 600 km is NOT used because it includes the latent-heat jumps at 410 km
-    # (+61 K) and 520 km (+43 K); the model has no olivine phase transitions, so those
-    # jumps would only add super-adiabatic buoyancy.
-    z_lab = -112.5          # km
-    α_mantle = 2.4e-5      # 1/K
-    Cp_mantle = 1.0e3      # J/kg/K
-    g = 9.81               # m/s²
-    dTdz_adiabat = 0.4     # °C/km, linear adiabat below the LAB
-    T_adiabat(z_km, Tlab_C) = Tlab_C + dTdz_adiabat * (z_lab - z_km)  # °C; z_km ≤ z_lab (negative, km)
+    z_lab = -112.5          # km, only used for the phase polygons now (temperature: szu2019_initial_T)
     x0_km, x1_km = 0.0, 1500.0
     air_thickness = 0.0
     z0_km, z1_km = -model_depth * 1.0, air_thickness
@@ -65,8 +54,7 @@ function GMG_subduction_2D_with_coords(
 
     # Phases and temperature on the CartData grid points ------------------
     Phases = zeros(Int64, nx_vertices, 1, ny_vertices)
-    Tlab = 1300
-    Temp = fill(Float64(Tlab), nx_vertices, 1, ny_vertices)
+    Temp = zeros(Float64, nx_vertices, 1, ny_vertices)   # °C, filled by szu2019_initial_T below
 
 
     # phases
@@ -81,45 +69,12 @@ function GMG_subduction_2D_with_coords(
     # 4: deflected oceanic crust
     # 5: deflected gabbro
 
-    # Mantle temperature below the LAB: adiabat from Tlab (see T_adiabat above).
-    # 1300 °C at 112.5 km -> 1415 °C at 400 km (1495 °C at 600 km).
-    zkm = Grid2D.z.val
+    # Initial temperature: the T_STRUCTURE rules of SZU2019 init.t3c, evaluated the way
+    # in2evps_omp.c (~line 1190-1300) does it (see szu2019_initial_T at the bottom of this file).
+    xkm, zkm = Grid2D.x.val, Grid2D.z.val
     for I in eachindex(Temp)
-        if zkm[I] ≤ z_lab
-            Temp[I] = T_adiabat(zkm[I], Tlab)
-        end
+        Temp[I] = szu2019_initial_T(xkm[I], -zkm[I]) - 273.0   # K -> °C (converted back with +273 below)
     end
-    #### Temperature fields. Four total
-    # Subducting plate temperature, halfspace cooling (80 Myr age)
-    add_polygon!(
-        Phases,
-        Temp,
-        Grid2D;
-        xlim = (854, 940, 1035, 1100, x0_km, x0_km),
-        zlim = (-12.5, -35, -80, z_lab, z_lab, -12.5),
-        T = HalfspaceCoolingTemp(Tsurface = Tsurface, Tmantle = Tlab, Age = 40, Adiabat = 0.5)
-    )
-
-    # Overriding plate temperature, linear geotherm with T0=0 and Tbot=TLab=1300C
-    # NOTE: slight error for the left top edge (-12.5km to -8 km gradient), as temperature here is 0-39C at the surface (gradient is vertical with -8 as surface, leaving left side exposed
-    add_polygon!(
-        Phases,
-        Temp,
-        Grid2D;
-        xlim = (954, 854, 940, 1035, 1100, x1_km, x1_km),
-        zlim = (-8, -12.5, -35, -80, z_lab, z_lab, -8),
-        T = LinearTemp(Ttop = Tsurface, Tbot = Tlab)
-    )
-
-    # Air temperature, constant zero C.
-    add_polygon!(
-        Phases,
-        Temp,
-        Grid2D;
-        xlim = (x0_km, x0_km, 854, 954, x1_km, x1_km),
-        zlim = (z1_km, -12.5, -12.5, -8, -8, z1_km),
-        T = ConstantTemp(T = 0)
-    )
 
     # Left side rift to detach plate
     add_polygon!(
@@ -128,7 +83,7 @@ function GMG_subduction_2D_with_coords(
         Grid2D;
         xlim = (x0_km, x0_km, x0_km + 20, x0_km + 80),
         zlim = (-100, -12.5, -12.5, -100),
-        T = ConstantTemp(T=Tlab)
+        T = ConstantTemp(T=1300) # not in SZU2019 (SZU detaches the plate with η = 1e20 in the left 3 grid columns); kept from before
     )
 
 
@@ -294,4 +249,49 @@ function GMG_subduction_2D_with_coords(
     # )
 
     return li, origin, ph, T, (xv, yv)
+end
+
+
+# SZU2019 initial temperature (init.t3c, T_STRUCTURE_DESCRIPTION), in K.
+# x_km from the left edge, y_km DOWN from the model top (= -z); the air top is y = 0,
+# the ocean surface y = 12.5 km, the overriding-plate surface y = 8 km.
+# Each box has corners 0 = top-left, 1 = bottom-left, 2 = top-right, 3 = bottom-right
+# (straight edges in between), corner temperatures t0..t3; later rules overwrite earlier ones.
+function szu2019_initial_T(x_km, y_km)
+    yr = 3.15576e7
+    # box test and relative coordinates (ξ across, η down), as in in2evps_omp.c
+    function inbox(bx, by)
+        xl = bx[1] + (y_km - by[1]) * (bx[2] - bx[1]) / (by[2] - by[1])   # left edge
+        xr = bx[3] + (y_km - by[3]) * (bx[4] - bx[3]) / (by[4] - by[3])   # right edge
+        (x_km >= xl && x_km <= xr) || return (false, 0.0, 0.0, 0.0)
+        yt = by[1] + (x_km - bx[1]) * (by[3] - by[1]) / (bx[3] - bx[1])   # top edge
+        yb = by[2] + (x_km - bx[2]) * (by[4] - by[2]) / (bx[4] - bx[2])   # bottom edge
+        (y_km >= yt && y_km <= yb) || return (false, 0.0, 0.0, 0.0)
+        return (true, (x_km - xl) / (xr - xl), (y_km - yt) / (yb - yt), yt)
+    end
+    linear(ξ, η, t) = (t[1] + η * (t[2] - t[1])) * (1 - ξ) + (t[3] + η * (t[4] - t[3])) * ξ
+    # half-space cooling, depth below the box top edge yt; age_Myr, κ = 1e-6 m²/s
+    halfspace(ξ, yt, t, age_Myr) =
+        (t[2] + (t[4] - t[2]) * ξ) -
+        erfc((y_km - yt) * 1e3 / 2 / sqrt(1e-6 * age_Myr * 1e6 * yr)) * ((t[2] - t[1]) * (1 - ξ) + (t[4] - t[3]) * ξ)
+
+    T = NaN
+    # 1. background: 1600 K at the model top, 2000 K at 800 km depth (0.5 K/km)
+    ok, ξ, η, _ = inbox((0.0, 0.0, 1500.0, 1500.0), (0.0, 800.0, 0.0, 800.0))
+    ok && (T = linear(ξ, η, (1600.0, 2000.0, 1600.0, 2000.0)))
+    # 2. top 20 km at 273 K (air; the rock part is overwritten below)
+    ok, ξ, η, _ = inbox((0.0, 0.0, 1500.0, 1500.0), (0.0, 20.0, 0.0, 20.0))
+    ok && (T = 273.0)
+    # 3. oceanic plate, x 0-854 km, 12.5-150 km: half-space cooling, 40 Myr, 273 -> 1675 K (type 4)
+    t = (273.0, 1675.0, 273.0, 1675.0)
+    ok, ξ, η, yt = inbox((0.0, 0.0, 854.0, 854.0), (12.5, 150.0, 12.5, 150.0))
+    ok && (T = halfspace(ξ, yt, t, 40.0))
+    # 4. transition, x 854-1077 km: half-space (40 Myr, 1675 K) blended into linear 273 -> 1573 K (type 5)
+    t = (273.0, 1675.0, 273.0, 1573.0)
+    ok, ξ, η, yt = inbox((854.0, 854.0, 1077.0, 1077.0), (12.5, 150.0, 8.0, 100.0))
+    ok && (T = halfspace(ξ, yt, t, 40.0) * (1 - ξ) + linear(ξ, η, t) * ξ)
+    # 5. overriding plate, x >= 987 km, 8-100 km: linear 273 -> 1573 K (type 0)
+    ok, ξ, η, _ = inbox((987.0, 987.0, 1500.0, 1500.0), (8.0, 100.0, 8.0, 100.0))
+    ok && (T = linear(ξ, η, (273.0, 1573.0, 273.0, 1573.0)))
+    return T
 end

@@ -218,7 +218,14 @@ function main(
 
     # TEMPERATURE PROFILE --------------------------------
     Ttop = 0 + 273
-    Tbot = maximum(T_GMG)
+    # Bottom T: SZU2019 background geotherm (init.t3c INITIAL_GEOTHERM: 1600 K at the model top,
+    # 2000 K at 800 km, i.e. 0.5 K/km) at the model bottom: 1800 K for 400 km. Was maximum(T_GMG),
+    # which gave the same 1800 K only because the initial field happens to peak at the bottom.
+    # (SZU's own 200 km box uses "remote fixed" T_bot = 2 + 0.999·T_above: nearly insulating,
+    # relaxing towards 2000 K; not reproduced here.)
+    Tbot = 1600.0 + 0.5 * li[2] / 1.0e3
+    isapprox(Tbot, maximum(T_GMG[:, 1]); rtol = 1.0e-3) ||
+        @warn "Tbot = $Tbot K differs from the initial bottom row (max $(maximum(T_GMG[:, 1])) K)"
     if restart
         thermal = PTArray(backend, checkp.thermal)
     else
@@ -389,7 +396,7 @@ function main(
             kwargs = (
                 igg = igg,
                 phase = phase_ratios,
-                # stokes = stokes, # enables adiabatic heating: α T (P - P0) / dt
+                stokes = stokes, # v0.431: adiabatic heating on, α T DP/Dt with DP/Dt = (P - P0)/dt + u·∇P (SZU2019 mode.t3c adiabyn = 1)
                 iterMax = 1.0e5,
                 nout = 1.0e2,
                 verbose = false,

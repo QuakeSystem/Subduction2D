@@ -1,9 +1,9 @@
 # In-run figures. Colour schemes follow the Cargese26 post-processing scripts
 # (utils/plot_{lithology,stress,viscosity}_from_vtk.py):
 #   lithology  - phase palette grouped by domain (mantle / oceanic / continental)
-#   τII        - viridis, linear in MPa, 0 .. 99th percentile in view
+#   τII        - viridis, linear in MPa, fixed 0 .. 600 MPa (above: yellow)
 #   η, η_vep   - reversed batlow (weak = light/pink, strong = dark blue), log10 18..25
-#   velocities - red/blue diverging (RdBu_r), cm/yr
+#   velocities - red/blue diverging (RdBu_r), cm/yr, fixed -2 .. 2 (beyond: end colours)
 #   isotherms  - 10, 100, 150, 350, 450, 1300 °C, labelled; air (ρ < 1000) masked
 
 # phase => (label, colour), as in plot_lithology_from_vtk.py / Subduction2D_setup.jl
@@ -63,13 +63,13 @@ function make_figure(
     logεII   = mask_air(log10.(Array(stokes.ε.II)))
     logη     = mask_air(log10.(Array(stokes.viscosity.η)))
     logη_vep = mask_air(log10.(Array(stokes.viscosity.η_vep)))
-    τII_max  = pct99_in_view(τII_MPa, xi_mask, yi_mask)
+    τII_max  = 600.0   # MPa, fixed so frames and runs compare (was the 99th percentile in view)
 
     # velocities in cm/yr (input already clamped to ±10 cm/yr, in m/s)
     ms2cmyr = 100 * 365.25 * 24 * 3600
     Vx_cmyr = Array(Vx_limited) .* ms2cmyr
     Vy_cmyr = Array(Vy_limited) .* ms2cmyr
-    vlim    = 10.0
+    vlim    = 2.0      # cm/yr, fixed colour range (was 10)
 
     visc_range = (18.0, 25.0)
     ε_range    = (-15.0, -12.0)

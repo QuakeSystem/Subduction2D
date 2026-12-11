@@ -111,7 +111,7 @@ function init_rheologies()
                 ),
                 DruckerPrager_regularised(;
                     C=6e6, # SZU2019 init.t3c rock 7 (was 1e6)
-                    ϕ=asind(0.15), # SZU2019 geodynamic phase: i2evps_omp.c sets rock 7 friction to static_fric_ini = 0.15 (init.t3c 0.025 is overridden; slip-rate factor 0.3-1 not representable); was 0.5*(1-λ_weak) = 0.025
+                    ϕ=asind(0.5*(1-λ_weak)), # static μs 0.5 (SZU2019 static_fric_mtvw, loadevps_omp.c:1536) × (1 − λ_weak) = 0.025. SZU's geodynamic-phase 0.15 = slip-weakened (1 − 0.7)·0.5 (i2evps_omp.c:105); not used, as Sub2D has no slip-rate weakening
                     η_vp=η_vp,
                     Ψ = Ψ)
             )),
