@@ -140,7 +140,7 @@ function main(
     (; xci, xvi) = grid # nodes at the center and vertices of the cells
     # ----------------------------------------------------
     # visualisation subroutine
-    vis = prepare_visualisation(ni, do_vtk=true, pictures = true,  pvd_name = "Subduction2D", data_folder = "Subduction2D_SZU2019/data", JRversion = "Subduction2D_JRv0.8.2_QS", version=version, save_particle_points = false, vtk_every = 25,  particle_vtk_every = 25, picture_every = 25, keep_pvd = restart)
+    vis = prepare_visualisation(ni, do_vtk=true, pictures = true,  pvd_name = "Subduction2D", data_folder = "Subduction2D_SZU2019/data", JRversion = "Subduction2D_JRv0.8.2_QS", version=version, save_particle_points = false, vtk_every = 12,  particle_vtk_every = 125, picture_every = 125, keep_pvd = restart) # v0.434: output every 125 steps, ×5 for dt 1 kyr (was 25)
 
     let
         dx, dz = Array(grid.di.vertex[1]), Array(grid.di.vertex[2])
@@ -638,6 +638,7 @@ function main(
                 τ         = (; II = Array(stokes.τ.II)),
                 ε         = (; II = Array(stokes.ε.II)),
                 viscosity = (; η = Array(stokes.viscosity.η), η_vep = Array(stokes.viscosity.η_vep)),
+                λ         = Array(stokes.λ),                           # η viscous+plastic panel
             )
             it_h, t_h, dt_h = it, t, dt_plot
 
