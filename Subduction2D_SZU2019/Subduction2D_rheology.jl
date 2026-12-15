@@ -18,7 +18,7 @@ function init_rheologies()
     λ_hydrostatic = 0.4
     λ_medium = 0.6
     λ_weak = 0.95
-    ν = 0.45
+    ν = 0.49    # v0.436: near-incompressible like SZU2019 (div v = 0: markevps_omp.c:791 maa = 0, :802 mdro = -mdi0 = 0 → dro = drp = 0 in moveevps_omp.c:1906-1909); was 0.45. 0.499 (Kb ≈ 500 G) made the solver ~6x slower, 0.49 (Kb ≈ 50 G) is the compromise; 0.5 gives Kb = Inf
     Ψ = 0
     η_vp = 1e18
     
@@ -194,6 +194,80 @@ function init_rheologies()
                     Ψ = Ψ)
             )),
             ),
+    
+        # SZU material 6 (Felsic_Crust2 box, 23–38 km); same properties as phase 6 (rock 5)
+        SetMaterialParams(; Name="Felsic_Crust2",
+            Phase=8, # v0.435: own phase for visualisation
+            Density = PT_Density(; ρ0 = 2.7e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 2700
+            HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
+            Conductivity=TP_Conductivity(; a=0.64, b=807.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rocks 5/6: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
+            RadioactiveHeat=ConstantRadioactiveHeat(; H_r=1.00e-06), # W/m3
+            CompositeRheology=CompositeRheology((
+                ConstantElasticity(; G=2.5e10, ν = ν),
+                DislocationCreep(;
+                Apparatus=GeoParams.Invariant, # SZU2019 NU0 is per second invariant (A = 1/NU0); the default AxialCompression made creep 3–8x faster
+                A=5.076142131979696e-18,
+                E=1.54e5,
+                V=12e-6,
+                n=2.3,
+                ),
+                DruckerPrager_regularised(;
+                    C=1e7,
+                    ϕ=asind(0.72*(1-λ_hydrostatic)),
+                    η_vp=η_vp,
+                    Ψ = Ψ)
+            )),
+        ),
+
+        # SZU material 4 (second passive-margin sediment box); same properties as phase 7 (rock 3)
+        SetMaterialParams(; Name="Passive_margin_sediments_rock4",
+            Phase=9, # v0.435: own phase for visualisation
+            Density = PT_Density(; ρ0 = 2.6e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 2600
+            HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
+            Conductivity=TP_Conductivity(; a=0.64, b=807.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rocks 3/4: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
+            RadioactiveHeat=ConstantRadioactiveHeat(; H_r=2.00e-06), # W/m3
+            CompositeRheology=CompositeRheology((
+                ConstantElasticity(; G=1.0e10, ν = ν),
+                DislocationCreep(;
+                Apparatus=GeoParams.Invariant, # SZU2019 NU0 is per second invariant (A = 1/NU0); the default AxialCompression made creep 3–8x faster
+                A=5.076142131979696e-18,
+                E=1.54e5,
+                V=8e-6,
+                n=2.3,
+                ),
+                DruckerPrager_regularised(;
+                    C=1e7,
+                    ϕ=asind(0.35*(1-λ_medium)),
+                    η_vp=η_vp,
+                    Ψ = Ψ)
+            )),
+            ),
+
+        # SZU material 9 (Mantle_DRY_1 box, 19.5–70 km); same properties as phase 1 (rock 10)
+        SetMaterialParams(; Name="Mantle1_DRY_lithosphere",
+            Phase=10, # v0.435: own phase for visualisation
+            # Density = PT_Density(; ρ0 = 3.3e3, α = α, β = 0/kbar, T0 = 20C),
+            Density = PT_Density(; ρ0 = 3.3e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was ρ0 3200 at 1747 K, α 2.4e-5, β 0
+            HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
+            Conductivity=TP_Conductivity(; a=0.73, b=1293.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rocks 9/10: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
+            RadioactiveHeat=ConstantRadioactiveHeat(; H_r=2.20E-08), # W/m3
+            CompositeRheology=CompositeRheology((
+                ConstantElasticity(; G=6.7e10, ν = ν),
+                DislocationCreep(;
+                Apparatus=GeoParams.Invariant, # SZU2019 NU0 is per second invariant (A = 1/NU0); the default AxialCompression made creep 3–8x faster
+                A=2.513e-17,
+                E=5.32e5,
+                V=8.0e-6,
+                n=3.5,
+                ),
+                DruckerPrager_regularised(;
+                    C=1e7,
+                    ϕ=asind(0.6*(1-λ_hydrostatic)), # v0.263
+                    η_vp=η_vp,
+                    Ψ = Ψ
+                )
+            )),
+        ),
     )
 end
 
@@ -292,7 +366,38 @@ function init_rheologies_start()
             RadioactiveHeat=ConstantRadioactiveHeat(; H_r=2.00e-06), # W/m3
             CompositeRheology=CompositeRheology((LinearViscous(; η=1.00E+22),)),
         ),
-        )
+        
+        # SZU material 6 (Felsic_Crust2 box, 23–38 km); same properties as phase 6 (rock 5)
+        SetMaterialParams(; Name="Felsic_Crust2",
+            Phase=8, # v0.435: own phase for visualisation
+            Density = PT_Density(; ρ0 = 2.7e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 2700
+            HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
+            Conductivity=TP_Conductivity(; a=0.64, b=807.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rocks 5/6: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
+            RadioactiveHeat=ConstantRadioactiveHeat(; H_r=1.00e-06), # W/m3
+            CompositeRheology=CompositeRheology((LinearViscous(; η=1.00E+22),)),
+        ),
+
+        # SZU material 4 (second passive-margin sediment box); same properties as phase 7 (rock 3)
+        SetMaterialParams(; Name="Passive_margin_sediments_rock4",
+            Phase=9, # v0.435: own phase for visualisation
+            Density = PT_Density(; ρ0 = 2.6e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was constant 2600
+            HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
+            Conductivity=TP_Conductivity(; a=0.64, b=807.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rocks 3/4: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
+            RadioactiveHeat=ConstantRadioactiveHeat(; H_r=2.00e-06), # W/m3
+            CompositeRheology=CompositeRheology((LinearViscous(; η=1.00E+22),)),
+        ),
+
+        # SZU material 9 (Mantle_DRY_1 box, 19.5–70 km); same properties as phase 1 (rock 10)
+        SetMaterialParams(; Name="Mantle1_DRY_lithosphere",
+            Phase=10, # v0.435: own phase for visualisation
+            # Density = PT_Density(; ρ0 = 3.3e3, α = α, β = 0/kbar, T0 = 20C),
+            Density = PT_Density(; ρ0 = 3.3e3, α = 3.0e-5, β = 1.0e-11, T0 = 298.15), # SZU2019 init.t3c: ro(1 - 3e-5 (T - 298.15 K))(1 + 1e-3/kbar P); was ρ0 3200 at 1747 K, α 2.4e-5, β 0
+            HeatCapacity=ConstantHeatCapacity(; Cp=1.00e3),
+            Conductivity=TP_Conductivity(; a=0.73, b=1293.0, c=77.0, d=4.0e-11), # SZU2019 init.t3c rocks 9/10: k = (kt + kf/(T+77))·exp(kp·P), kp 4e-6/bar = 4e-11/Pa; was constant 2.5
+            RadioactiveHeat=ConstantRadioactiveHeat(; H_r=2.20E-08), # W/m3
+            CompositeRheology=CompositeRheology((LinearViscous(; η=1.00E+22),)),
+        ),
+    )
 end
 
 

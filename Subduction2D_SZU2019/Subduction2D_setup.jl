@@ -24,7 +24,6 @@ function GMG_subduction_2D_with_coords(
         verbose::Int = 1,
     )
     model_depth = 400.0 # km
-    z_lab = -112.5          # km, only used for the phase polygons now (temperature: szu2019_initial_T)
     x0_km, x1_km = 0.0, 1500.0
     air_thickness = 0.0
     z0_km, z1_km = -model_depth * 1.0, air_thickness
@@ -59,15 +58,19 @@ function GMG_subduction_2D_with_coords(
 
     # phases
     # These were all unique up to v0.75 (28 jan 2026). Now made contiguous for simplicity (and prevent ABI overload).
-    # 1: asthenosphere - mantle
-    # 2: air
-    # 3: mantle weakzone
-    # 4: oceanic crust
-    # 5: oceanic gabbro
-    # 6: felsic crust
-    # 7: sediments
-    # 4: deflected oceanic crust
-    # 5: deflected gabbro
+    # v0.435: one phase per SZU2019 rock id (init.t3c ROCKS_BOXES), so every SZU material field is visible.
+    # Phases 8/9/10 have the same properties as 6/7/1, exactly as in SZU (rocks 5=6, 3=4, 9=10).
+    #  JR phase   SZU rock   init.t3c box
+    #  1          10         Mantle_DRY_1 (whole domain)
+    #  2          0          Air (0-12.5 km)
+    #  3          12         Mantle_Weak_zone
+    #  4          7          Hydrated_fractured_top_oceanic_crust_Thrust_Interface (+ Deflected_...)
+    #  5          8          Oceanic_Crust_(Gabbro) (+ Deflected_Crust_(Gabbro))
+    #  6          5          Felsic_Crust1 (two boxes)
+    #  7          3          Passive_margin_sediments, first box
+    #  8          6          Felsic_Crust2
+    #  9          4          Passive_margin_sediments, second box
+    #  10         9          Mantle_DRY_1 (full width, 19.5-70 km)
 
     # Initial temperature: the T_STRUCTURE rules of SZU2019 init.t3c, evaluated the way
     # in2evps_omp.c (~line 1190-1300) does it (see szu2019_initial_T at the bottom of this file).
@@ -108,14 +111,15 @@ function GMG_subduction_2D_with_coords(
         phase = ConstantPhase(2),
     )
 
-    # asthenosphere
-    add_polygon!(
+    # mantle lithosphere box: SZU rock 9 (Mantle_DRY_1, full width, 19.5-70 km). Until v0.434 this was a
+    # legacy phase-1 polygon down to z_lab = -112.5 km, invisible because it had the background phase
+    add_box!(
         Phases,
         Temp,
         Grid2D;
-        xlim = (x0_km, x0_km, x1_km, x1_km),
-        zlim = (-19.5, z_lab, z_lab, -19.5),
-        phase = ConstantPhase(1)
+        xlim = (x0_km, x1_km),
+        zlim = (-70, -19.5),
+        phase = ConstantPhase(10),
     )
 
 
@@ -149,7 +153,7 @@ function GMG_subduction_2D_with_coords(
         phase = ConstantPhase(5)
     )
 
-    # felsic crust 1
+    # felsic crust 1: SZU rock 5 (two boxes)
     add_polygon!(
         Phases,
         Temp,
@@ -167,17 +171,17 @@ function GMG_subduction_2D_with_coords(
         phase = ConstantPhase(6)
     )
 
-    # felsic crust 2
+    # felsic crust 2: SZU rock 6
     add_polygon!(
         Phases,
         Temp,
         Grid2D;
         xlim = (890, 960, x1_km, x1_km),
         zlim = (-23, -38, -38, -23),
-        phase = ConstantPhase(6)
+        phase = ConstantPhase(8)
     )
 
-    # sediments
+    # sediments: SZU rock 3
     add_polygon!(
         Phases,
         Temp,
@@ -187,14 +191,14 @@ function GMG_subduction_2D_with_coords(
         phase = ConstantPhase(7)
     )
 
-    # sediments 2
+    # sediments 2: SZU rock 4
     add_polygon!(
         Phases,
         Temp,
         Grid2D;
         xlim = (854, 960, 970, 1007),
         zlim = (-12.5, -38, -38, -19.5),
-        phase = ConstantPhase(7)
+        phase = ConstantPhase(9)
     )
 
 
@@ -220,11 +224,14 @@ function GMG_subduction_2D_with_coords(
         phase = ConstantPhase(5)
     )
 
+    # v0.437: push box at the SZU2019 position (init.t3c SUBDUCTING_PLATE "Vx 176 184 58 90 2.37661e-09"
+    # = grid columns 176-184, rows 58-90 → x 352-368 km, y 29-45 km below the model top, i.e. 16.5-32.5 km
+    # below the ocean surface). Was cenz -54.8, 20 x 23.6 km (x 350-370, z -66.6 to -43), from old DYREL setups
     add_vel_box!(
         cenx = 360 * 1.0e3,  # m
-        cenz = -54.8 * 1.0e3,          # m
-        widthx = 20 * 1.0e3,          # m
-        widthz = 23.6 * 1.0e3,           # m
+        cenz = -37 * 1.0e3,           # m
+        widthx = 16 * 1.0e3,          # m
+        widthz = 16 * 1.0e3,          # m
         vx = 7.5 * 0.01 / (3600 * 24 * 365)             # m/s (optional)
         #    vy     = -4.0e-9,                    # m/s (optional)
     )

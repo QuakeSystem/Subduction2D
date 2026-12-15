@@ -43,6 +43,9 @@ PHASES = {
     5: ("Oceanic: gabbro", "#1d5c4f"),
     6: ("Continental: felsic crust", "#e9a46a"),
     7: ("Continental: sediments", "#f4d35e"),
+    8: ("Continental: felsic crust 2", "#c97b3f"),
+    9: ("Continental: sediments 2", "#d9b43a"),
+    10: ("Mantle lithosphere", "#a993c9"),
 }
 
 
