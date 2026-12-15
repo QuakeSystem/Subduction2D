@@ -1,10 +1,13 @@
 #!/bin/bash
-# Usage: bash new_run.sh [-a] [-d <driver.jl>] [-v <version_name>]
+# Usage: bash new_run.sh [-a] [-d <driver.jl>] [-r <checkpoint_dir>] [-v <version_name>]
 # Run from the project root (Subduction2D/)
 #   -a          adjoint model: use the driver files AND Project/Manifest.toml from
 #               Subduction2D_SZU2019_sens/ (default: Subduction2D_SZU2019/ + root Project/Manifest)
 #   -d <file>   main driver script in the template folder (default Subduction2D.jl), e.g.
 #               -d Subduction2D_test.jl; it is copied into the run folder as Subduction2D.jl
+#   -r <dir>    start from a checkpoint folder (e.g. <run>/checkpoint/snapshot_4.0Myr) instead of
+#               the initial setup; it is copied into the run folder as restart_from/, which the
+#               driver picks up. The grid (nx, ny, ref_grid) must match the checkpoint's.
 #   -v <name>   name of the run directory / job (default: timestamp, e.g. run_20261124_1530)
 #   -h          show this help
 #
@@ -15,15 +18,17 @@
 # This script solves the issue that Eejit uses the input files as the model is started.
 # This is an issue when there's a queue and older runs use the newly overwritten input files.
 
-usage() { echo "Usage: bash new_run.sh [-a] [-d <driver.jl>] [-v <version_name>]"; }
+usage() { echo "Usage: bash new_run.sh [-a] [-d <driver.jl>] [-r <checkpoint_dir>] [-v <version_name>]"; }
 
 VERSION=""
 ADJOINT=false
 DRIVER="Subduction2D.jl"
-while getopts ":ad:v:h" opt; do
+RESTART=""
+while getopts ":ad:r:v:h" opt; do
     case $opt in
         a) ADJOINT=true ;;
         d) DRIVER=$OPTARG ;;
+        r) RESTART=$OPTARG ;;
         v) VERSION=$OPTARG ;;
         h) usage; exit 0 ;;
         :) echo "Error: -$OPTARG requires an argument"; usage; exit 1 ;;
@@ -70,6 +75,12 @@ done
 for f in Project.toml Manifest.toml; do
     [ -f "$ENV_DIR/$f" ] || { echo "Error: $ENV_DIR/$f not found (run Pkg.instantiate() there first)"; exit 1; }
 done
+if [ -n "$RESTART" ]; then
+    for f in checkpoint.jld2 particles_checkpoint.jld2; do
+        [ -f "$RESTART/$f" ] || { echo "Error: $RESTART/$f not found (-r needs a checkpoint folder)"; exit 1; }
+    done
+    RESTART=$(cd "$RESTART" && pwd)
+fi
 if [ -e "$OUTDIR" ]; then
     echo "Error: $OUTDIR already exists, pick another -v name"; exit 1
 fi
@@ -112,11 +123,17 @@ elif [ -f LocalPreferences.toml ]; then
 fi
 
 cp -r LocalModules "$OUTDIR/"
+# Copy (not link) the checkpoint, so the run does not depend on the source run's folder
+if [ -n "$RESTART" ]; then
+    mkdir -p "$OUTDIR/restart_from"
+    cp "$RESTART/checkpoint.jld2" "$RESTART/particles_checkpoint.jld2" "$OUTDIR/restart_from/"
+fi
 {
   echo "date: $(date -Iseconds)"
   echo "user: $USER"
   echo "model: $($ADJOINT && echo adjoint || echo forward) ($TEMPLATE_DIR, environment from $ENV_DIR)"
   echo "driver: $TEMPLATE_DIR/$DRIVER (copied as Subduction2D.jl)"
+  echo "restart_from: ${RESTART:-none (initial setup)}"
   echo "Subduction2D commit: $(git rev-parse HEAD)"; git status --porcelain
   justrelax_provenance "$OUTDIR/Manifest.toml"
   echo "julia: $(command -v julia), $(julia --version)"

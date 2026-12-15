@@ -1,9 +1,9 @@
 # In-run figures. Colour schemes follow the Cargese26 post-processing scripts
 # (utils/plot_{lithology,stress,viscosity}_from_vtk.py):
 #   lithology  - phase palette grouped by domain (mantle / oceanic / continental)
-#   τII        - viridis, linear in MPa, 0 .. 99th percentile in view
-#   η, η_vep   - reversed batlow (weak = light/pink, strong = dark blue), log10 18..25
-#   velocities - red/blue diverging (RdBu_r), cm/yr
+#   τII        - viridis, linear in MPa, fixed 0 .. 600 MPa (above: yellow)
+#   η, η_vp    - reversed batlow (weak = light/pink, strong = dark blue), log10 18..25
+#   velocities - red/blue diverging (RdBu_r), cm/yr, fixed -2 .. 2 (beyond: end colours)
 #   isotherms  - 10, 100, 150, 350, 450, 1300 °C, labelled; air (ρ < 1000) masked
 
 # phase => (label, colour), as in plot_lithology_from_vtk.py / Subduction2D_setup.jl
@@ -15,6 +15,10 @@ const PHASE_STYLE = [
     5 => ("Ocean. gabbro",       "#1d5c4f"),
     6 => ("Felsic crust",        "#e9a46a"),
     7 => ("Sediments",           "#f4d35e"),
+    8 => ("Felsic crust 2",      "#c97b3f"),   # v0.435: SZU rock 6, same properties as 6
+    9 => ("Sediments 2",         "#d9b43a"),   # v0.435: SZU rock 4, same properties as 7
+    10 => ("Mantle lithosphere", "#a993c9"),   # v0.435: SZU rock 9, same properties as 1
+    11 => ("Locked megathrust",  "#d62828"),   # v0.438: cycle runs only (Subduction2D_cycle.jl), interface markers 150–350 °C
 ]
 const PHASE_CMAP   = cgrad([Makie.parse(Makie.Colorant, c) for (_, (_, c)) in PHASE_STYLE], length(PHASE_STYLE); categorical = true)
 const ISOTHERMS_C  = [10, 100, 150, 350, 450, 1300]
@@ -62,14 +66,16 @@ function make_figure(
     τII_MPa  = mask_air(Array(stokes.τ.II) ./ 1.0e6)
     logεII   = mask_air(log10.(Array(stokes.ε.II)))
     logη     = mask_air(log10.(Array(stokes.viscosity.η)))
-    logη_vep = mask_air(log10.(Array(stokes.viscosity.η_vep)))
-    τII_max  = pct99_in_view(τII_MPa, xi_mask, yi_mask)
+    # viscous + plastic η, like-for-like with SZU2019 `nu`: creep η where not yielding (λ = 0),
+    # τII/(2ε̇II) (= η_vep) where yielding. Leaves out the elastic stress memory that η_vep carries
+    logη_vp  = mask_air(log10.(ifelse.(Array(stokes.λ) .> 0, Array(stokes.viscosity.η_vep), Array(stokes.viscosity.η))))
+    τII_max  = 600.0   # MPa, fixed so frames and runs compare (was the 99th percentile in view)
 
     # velocities in cm/yr (input already clamped to ±10 cm/yr, in m/s)
     ms2cmyr = 100 * 365.25 * 24 * 3600
     Vx_cmyr = Array(Vx_limited) .* ms2cmyr
     Vy_cmyr = Array(Vy_limited) .* ms2cmyr
-    vlim    = 10.0
+    vlim    = 2.0      # cm/yr, fixed colour range (was 10)
 
     visc_range = (18.0, 25.0)
     ε_range    = (-15.0, -12.0)
@@ -99,7 +105,7 @@ function make_figure(
     ax6 = Axis(fig[3, 3], aspect = ar, title = "τII [MPa]"; tick_opts...)
     ax7 = Axis(fig[1, 5], aspect = ar, title = "log10 εII [1/s]"; tick_opts...)
     ax8 = Axis(fig[2, 5], aspect = ar, title = "log10 η [Pa s]"; tick_opts...)
-    ax9 = Axis(fig[3, 5], aspect = ar, title = "log10 η_vep [Pa s]"; tick_opts...)
+    ax9 = Axis(fig[3, 5], aspect = ar, title = "log10 η viscous+plastic [Pa s]"; tick_opts...)
 
     for ax in (ax1, ax2, ax3, ax4, ax5, ax6, ax7, ax8, ax9)
         xlims!(ax, xmin, xmax)
@@ -146,7 +152,7 @@ function make_figure(
     # Viscosities
     h8 = heatmap!(ax8, xc, yc, logη; colormap = CMAP_VISC, colorrange = visc_range)
     iso!(ax8, :white)
-    h9 = heatmap!(ax9, xc, yc, logη_vep; colormap = CMAP_VISC, colorrange = visc_range)
+    h9 = heatmap!(ax9, xc, yc, logη_vp; colormap = CMAP_VISC, colorrange = visc_range)
     iso!(ax9, :white)
 
     # Colorbars

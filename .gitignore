@@ -48,3 +48,5 @@ sandbox/
 *.png
 # Python bytecode
 __pycache__/
+
+notes/

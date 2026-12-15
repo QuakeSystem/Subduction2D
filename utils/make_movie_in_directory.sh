@@ -20,7 +20,7 @@ for f in *.png; do
     ln -s "$(realpath "$f")" "$TMPDIR/${PREFIX}${PADDED}.png"
 done
 
-ffmpeg -framerate "$FRAMERATE" -pattern_type glob -i "$TMPDIR/*.png" -c:v libx264 -pix_fmt yuv420p "$OUTPUT"
+ffmpeg -y -framerate "$FRAMERATE" -pattern_type glob -i "$TMPDIR/*.png" -c:v libx264 -pix_fmt yuv420p "$OUTPUT"
 
 rm -rf "$TMPDIR"
 echo "Written: $OUTPUT"

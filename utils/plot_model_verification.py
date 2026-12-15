@@ -6,7 +6,7 @@ Model-verification figures for one run, JustRelax or SZU2019, all on the same do
 colour scales so the runs can be compared side by side:
 
   lithology        marker lithology grouped into the setup's domains
-  viscosity        log10 effective viscosity (JustRelax eta_vep, SZU nu), batlow_r
+  viscosity        log10 viscous+plastic viscosity (JustRelax creep eta, or eta_vep where yielding; SZU nu), batlow_r
   normal_stress    deviatoric normal stress tau_xx (MPa), vik
   vy               vertical velocity (cm/yr, up > 0), vik
 
@@ -60,7 +60,7 @@ CATEGORIES = {
     9: ("Molten rock", "#d1495b"),
 }
 # JustRelax phases (Subduction2D_setup.jl) -> category
-JR_CATEGORY = {1: 6, 2: 0, 3: 7, 4: 4, 5: 5, 6: 2, 7: 1}
+JR_CATEGORY = {1: 6, 2: 0, 3: 7, 4: 4, 5: 5, 6: 2, 7: 1, 8: 2, 9: 1, 10: 6}  # 8-10 (v0.435) = same rock as 6, 7, 1
 # SZU2019 rock types (init.t3c rock list) -> category; 18 and up are molten rocks
 SZU_CATEGORY = {0: 0, 1: 0, 2: 1, 3: 1, 4: 1, 5: 2, 6: 2, 7: 4, 8: 5, 9: 6, 10: 6, 11: 8,
                 12: 7, 13: 8, 14: 6, 15: 5, 16: 3, 17: 3}
@@ -87,7 +87,7 @@ def latest_step(vtk_dir):
 def load_jr(vtk_dir, step, xlim, ylim, res_km):
     fname = f"vtk_{step:06d}.vtr"
     xv, yv, a = read_vtr_arrays(os.path.join(vtk_dir, fname),
-                                ["thermal_T", "density", "η_vep", "τxx", "Vy"])
+                                ["thermal_T", "density", "η_vep", "log10_η", "λ", "τxx", "Vy"])
     xv, yv = xv / 1e3, yv / 1e3
     xc, yc = 0.5 * (xv[:-1] + xv[1:]), 0.5 * (yv[:-1] + yv[1:])
     air_c = a["density"] < 1000.0
@@ -105,7 +105,8 @@ def load_jr(vtk_dir, step, xlim, ylim, res_km):
         t_myr=vtk_time_myr(vtk_dir, fname),
         T=(xc, yc, a["thermal_T"] - 273.15),
         lith=lith,
-        eta=(xc, yc, np.where(air_c, np.nan, np.log10(a["η_vep"]))),
+        # viscous + plastic η = SZU nu: creep η where λ = 0, τII/(2ε̇II) (= η_vep) where yielding
+        eta=(xc, yc, np.where(air_c, np.nan, np.where(a["λ"] > 0, np.log10(a["η_vep"]), a["log10_η"]))),
         txx=(xc, yc, np.where(air_c, np.nan, a["τxx"] / 1e6)),
         vy=(xv, yv, np.where(air_v, np.nan, a["Vy"] * MS_TO_CMYR)),
     )
@@ -220,7 +221,7 @@ def main():
                   loc="upper left", bbox_to_anchor=(1.01, 1), fontsize=0.85 * args.fontsize)
         save(fig, args, "lithology")
 
-    fig, _ = figure(d, d["eta"], "Effective viscosity", args, "log$_{10}$ $\\eta_{eff}$ (Pa s)",
+    fig, _ = figure(d, d["eta"], "Viscous + plastic viscosity", args, "log$_{10}$ $\\eta_{vp}$ (Pa s)",
                     iso_colour="w", cmap=CMAP_ETA, vmin=args.clim_eta[0], vmax=args.clim_eta[1])
     save(fig, args, "viscosity")
 
