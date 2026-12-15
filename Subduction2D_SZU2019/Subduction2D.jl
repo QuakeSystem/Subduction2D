@@ -115,7 +115,7 @@ function main(
     version = nothing,
     t_end = 4.4,              # Myr: stop when the model time reaches this
     t_snapshots = (2.0, 4.0), # Myr: keep a full checkpoint at the first step past each time
-    checkpoint_every = 100,   # steps between rolling checkpoints (overwritten; to continue a stopped run)
+    checkpoint_every = 500,   # v0.434: ×5 for dt 1 kyr (was 100). steps between rolling checkpoints (overwritten; to continue a stopped run)
     restart_from = nothing,   # checkpoint folder to continue from, or nothing for a fresh start
 )
     # Restart: read the checkpoint first; its step number decides the rheology, and its
@@ -140,7 +140,7 @@ function main(
     (; xci, xvi) = grid # nodes at the center and vertices of the cells
     # ----------------------------------------------------
     # visualisation subroutine
-    vis = prepare_visualisation(ni, do_vtk=true, pictures = true,  pvd_name = "Subduction2D", data_folder = "Subduction2D_SZU2019/data", JRversion = "Subduction2D_JRv0.8.2_QS", version=version, save_particle_points = false, vtk_every = 12,  particle_vtk_every = 125, picture_every = 125, keep_pvd = restart) # v0.434: output every 125 steps, ×5 for dt 1 kyr (was 25)
+    vis = prepare_visualisation(ni, do_vtk=true, pictures = true,  pvd_name = "Subduction2D", data_folder = "Subduction2D_SZU2019/data", JRversion = "Subduction2D_JRv0.8.2_QS", version=version, save_particle_points = false, vtk_every = 125,  particle_vtk_every = 125, picture_every = 125, keep_pvd = restart) # v0.434: output every 125 steps, ×5 for dt 1 kyr (was 25)
 
     let
         dx, dz = Array(grid.di.vertex[1]), Array(grid.di.vertex[2])
@@ -150,8 +150,8 @@ function main(
     # Physical properties using GeoParams ----------------
     # the time loop switches to the full rheology at step 4; a restart past it starts there
     rheology = (restart && checkp.it >= 4) ? init_rheologies() : init_rheologies_start()
-    dt = restart ? checkp.dt : 25.0e3 * 3600 * 24 * 365 # diffusive CFL timestep limiter
-    dt_max = 25e3 * 3600 * 24 * 365 # diffusive CFL timestep limiter
+    dt = restart ? checkp.dt : 1.0e3 * 3600 * 24 * 365 # v0.434: 1 kyr (SZU2019 maxtmstep); was 25 kyr
+    dt_max = 1.0e3 * 3600 * 24 * 365 # v0.434: max dt 1 kyr as SZU2019 mode.t3c maxtmstep (was 25 kyr; CFL gave ~5.5 kyr)
     # ----------------------------------------------------
 
     # Initialize particles -------------------------------
