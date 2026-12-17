@@ -108,6 +108,9 @@ def main():
     ap.add_argument("--titles", nargs="*",
                     help="panel titles, one per run in plotting order (all --jr-dhdt, then --jr, then --szu runs); "
                          "'\\n' in a title starts a new line; default: run directory names")
+    ap.add_argument("--order", type=int, nargs="*",
+                    help="panel order as 1-based indices into the default order (all --jr-dhdt, then --jr, then "
+                         "--szu), e.g. --order 2 3 1 puts the second panel first; --titles follow the default order")
     ap.add_argument("--szu-min-dt-kyr", type=float, default=1.0,
                     help="SZU velocity sampling interval [kyr] (default 1, the geodynamic step)")
     ap.add_argument("--time-unit", choices=("yr", "kyr", "Myr"), default="yr", help="time axis unit (default yr)")
@@ -135,6 +138,10 @@ def main():
         if len(args.titles) != len(runs):
             raise SystemExit(f"--titles: got {len(args.titles)} titles for {len(runs)} panels")
         runs = [(title, data, q) for title, (_, data, q) in zip(args.titles, runs)]
+    if args.order:
+        if sorted(args.order) != list(range(1, len(runs) + 1)):
+            raise SystemExit(f"--order: need a permutation of 1..{len(runs)}, got {args.order}")
+        runs = [runs[i - 1] for i in args.order]
 
     # common time axis for all panels; a run that ends earlier stays white above its last step
     fig, axs = plt.subplots(1, len(runs), figsize=(7 * len(runs), 14), squeeze=False, sharey=True)

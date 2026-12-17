@@ -108,20 +108,27 @@ end
 const YR = 3600 * 24 * 365.25
 const CYCLE = (;
     dt           = 5.0 * YR,         # fixed step = SZU2019 seismic-cycle phase (mode.t3c maxtmstep 5 yr)
-    n_locked     = 40,               # 40 × 5 yr = 200 yr locked
+    n_locked     = 62,               # v0.441: 62 × 5 yr locked + 1 unlocked = 315 yr ≈ half the median SZU simplified recurrence (625 yr)
     n_unlocked   = 1,                # then one 5-yr step unlocked
-    n_cycles     = 10,
+    n_cycles     = 4,
     η_locked     = 1.0e23,           # Pa s. Maxwell time η/G = 1e23/2.5e10 s ≈ 127 kyr ≫ 200 yr → stays locked (1e20 would relax in ~127 yr)
     η_unlocked   = 1.0e17,           # Pa s. Z = GΔt/(GΔt + η) = 3.9e18/(3.9e18 + 1e17) = 0.976 → ~all stress released in one step
-    T_lock       = (150.0, 350.0),   # °C: thermal limits of the locked zone
+    # v0.440: locked zone by depth below the trench + limited thickness (v0.438 used T 150–350 °C,
+    # which gave z −30…−68 km and a 10–14 km thick bulge of interface material at z −30…−38 km)
+    z_trench     = -14.6e3,          # m: solid surface at the trench in v0.437 snapshot_4.0Myr (vtk_004010, x ≈ 845 km)
+    depth_lock   = (10.0e3, 40.0e3), # m below the trench: locked zone from z_trench − 10 km to z_trench − 40 km
+    n_cells_lock = 3,                # v0.448: lock 3 grid cells above + 3 below the phase-4/phase-5 (basalt/gabbro) contact, per grid column
+                                     # (v0.443–447: −1…+5 km normal to a quadratic fit of the gabbro top)
+    keep_phases  = (2,),             # v0.448: every phase in the band except air becomes phase 11 (gabbro below the contact included; v0.443–447 kept (2, 5))
     x_lock_min   = 850.0e3,          # m: relabel only landward of this x (keeps the incoming plate's crust out)
-    z_lock_min   = -100.0e3,         # m: and only above this depth
+    gabbro_phase = 5,                # Oceanic_Crust_(Gabbro) (SZU rock 8): its top = slab-side base of the interface layer
     from_phase   = 4,                # Hydrated_fractured_top_oceanic_crust_Thrust_Interface (SZU rock 7)
     lock_phase   = 11,
     C_offfault   = 200.0e6,          # Pa: SZU2019 coh_strongofffault (loadevps_omp.c:1548), set at the start of SZU's cycle phase (i2evps_omp.c:121/136)
     offfault_phases = (5, 6, 7, 8, 9, 10), # = SZU rocks 8, 5, 3, 6, 4, 9 of SZU's list 3,4,5,6,8,9,13,17,18; phases 1 (rock 10), 3 (rock 12), 4 (rock 7) keep their strength, as in SZU
     viscosity_cutoff = (1.0e17, 1.0e25), # lower bound 1e18 → 1e17 so η_unlocked is not clipped (SZU's floor is 1e17)
-    checkpoint_every_cycles = 5,
+    checkpoint_every_cycles = 1,
+    n_boost      = 5,                # v0.446: unlocked step + 4 after it get total_iterMax 1e6 (ϵ unchanged)
 )
 
 # same Drucker-Prager, other cohesion
@@ -155,20 +162,67 @@ function init_rheologies_cycle(η)
     return rheo
 end
 
-# relabel active interface markers between the isotherms (once, at the restart)
-function relabel_megathrust!(pPhases, pT, particles)
+# relabel markers around the megathrust (once, at the restart), on the CPU. v0.448, per grid column
+# landward of x_lock_min:
+#   1. count markers per cell; scanning down from z_trench − depth_lock[1] + 3 km, the contact is the
+#      top of the first cell with a gabbro (phase 5) majority that has phase-4 markers (≥ 25 % of a
+#      cell) in one of the 3 cells above it; columns whose contact lies outside
+#      z_trench − depth_lock[2] … z_trench − depth_lock[1] are left alone
+#   2. every marker (except CYCLE.keep_phases) in the n_cells_lock cells above and n_cells_lock cells
+#      below the contact becomes CYCLE.lock_phase
+function relabel_megathrust!(pPhases, pT, particles, xvi)
     px, pz = particles.coords
-    TC = pT.data .- 273.15
-    sel = particles.index.data .& (pPhases.data .== CYCLE.from_phase) .&
-          (TC .>= CYCLE.T_lock[1]) .& (TC .<= CYCLE.T_lock[2]) .&
-          (px.data .>= CYCLE.x_lock_min) .& (pz.data .>= CYCLE.z_lock_min)
-    pPhases.data .= ifelse.(sel, Float64(CYCLE.lock_phase), pPhases.data)
-    s = Array(sel); x = Array(px.data)[s] ./ 1.0e3; z = Array(pz.data)[s] ./ 1.0e3
-    n = count(s)
-    println("megathrust relabel: $n markers phase $(CYCLE.from_phase) → $(CYCLE.lock_phase), ",
-        "T $(CYCLE.T_lock) °C",
-        n > 0 ? ", x $(round.(extrema(x); digits = 1)) km, z $(round.(extrema(z); digits = 1)) km" : "")
-    n == 0 && error("megathrust relabel selected no markers: check T_lock / x_lock_min / z_lock_min")
+    X, Z, P = Array(px.data), Array(pz.data), Array(pPhases.data)
+    A = Array(particles.index.data)
+    xv, zv = Array(xvi[1]), Array(xvi[2])
+    nxc, nzc = length(xv) - 1, length(zv) - 1
+    ztop = CYCLE.z_trench - CYCLE.depth_lock[1]
+    zbot = CYCLE.z_trench - CYCLE.depth_lock[2]
+    cellof(x, z) = (clamp(searchsortedlast(xv, x), 1, nxc), clamp(searchsortedlast(zv, z), 1, nzc))
+    # marker counts per cell (all, phase 4, phase 5)
+    ctot = zeros(Int, nxc, nzc); c4 = zeros(Int, nxc, nzc); c5 = zeros(Int, nxc, nzc)
+    for i in eachindex(X)
+        A[i] || continue
+        j, k = cellof(X[i], Z[i])
+        ctot[j, k] += 1
+        P[i] == CYCLE.from_phase && (c4[j, k] += 1)
+        P[i] == CYCLE.gabbro_phase && (c5[j, k] += 1)
+    end
+    nc = CYCLE.n_cells_lock
+    kscan_top = clamp(searchsortedlast(zv, ztop + 3.0e3), 1, nzc)
+    kscan_bot = clamp(searchsortedlast(zv, zbot - 3.0e3), 1, nzc)
+    kc = zeros(Int, nxc)                                # contact = top edge of cell kc[j] (0: column not locked)
+    for j in 1:nxc
+        0.5 * (xv[j] + xv[j + 1]) >= CYCLE.x_lock_min || continue
+        for k in kscan_top:-1:kscan_bot
+            ctot[j, k] > 0 && 2c5[j, k] >= ctot[j, k] || continue
+            above = min(k + 3, nzc)
+            any(4c4[j, kk] >= ctot[j, kk] > 0 for kk in k+1:above) || continue
+            zbot <= zv[k + 1] <= ztop && (kc[j] = k)
+            break
+        end
+    end
+    cols = findall(>(0), kc)
+    isempty(cols) && error("megathrust relabel: no phase-4/phase-5 contact found in z $(zbot/1e3)…$(ztop/1e3) km landward of x $(CYCLE.x_lock_min/1e3) km")
+    zc = [zv[kc[j] + 1] for j in cols]
+    jumps = [abs(zc[m + 1] - zc[m]) for m in 1:length(cols)-1 if cols[m + 1] == cols[m] + 1]
+    gaps = count(m -> cols[m + 1] != cols[m] + 1, 1:length(cols)-1)
+    println("megathrust relabel: contact found in $(length(cols)) columns, x $(round(xv[cols[1]]/1e3; digits = 1))…$(round(xv[cols[end] + 1]/1e3; digits = 1)) km, ",
+        "z $(round(minimum(zc)/1e3; digits = 1))…$(round(maximum(zc)/1e3; digits = 1)) km; max jump between neighbour columns $(isempty(jumps) ? 0 : round(maximum(jumps)/1e3; digits = 2)) km; $gaps gap(s)")
+    println("megathrust relabel: contact (x km, z km) every 10th column: ",
+        join(["($(round(0.5*(xv[j]+xv[j+1])/1e3; digits = 1)), $(round(zv[kc[j]+1]/1e3; digits = 2)))" for j in cols[1:10:end]], " "))
+    n = 0; from = Dict{Int,Int}()
+    for i in eachindex(X)
+        (A[i] && !(P[i] in CYCLE.keep_phases)) || continue
+        j, k = cellof(X[i], Z[i])
+        kc[j] > 0 && kc[j] - nc + 1 <= k <= kc[j] + nc || continue
+        from[Int(P[i])] = get(from, Int(P[i]), 0) + 1
+        P[i] = CYCLE.lock_phase; n += 1
+    end
+    copyto!(pPhases.data, P)
+    println("megathrust relabel: $n markers → phase $(CYCLE.lock_phase) (from phase => count: $(sort(collect(from)))), ",
+        "$nc cells above + $nc below the contact ($(round(nc * (zv[kc[cols[1]] + 1] - zv[kc[cols[1]]]) / 1e3; digits = 2)) km each side at the local spacing)")
+    n == 0 && error("megathrust relabel selected no markers")
     return n
 end
 
@@ -279,7 +333,7 @@ function main(
         restore_particles!(particles, particle_args, chain, checkp.pdata)
         @show extrema(Array(chain.h_vertices))
     end
-    relabel_megathrust!(pPhases, pT, particles) # v0.438: interface markers between the isotherms → phase 11
+    relabel_megathrust!(pPhases, pT, particles, xvi) # v0.448: ±3 cells around the basalt/gabbro contact → phase 11
     update_phase_ratios!(phase_ratios, particles, pPhases)
     # ----------------------------------------------------
     ϕ = RockRatio(backend, ni)
@@ -391,7 +445,10 @@ function main(
         k = mod(it - it0, n_per_cycle)          # step within the cycle, before this step
         locked = k < CYCLE.n_locked
         rheology = locked ? rheology_locked : rheology_unlocked
-        println("cycle $(div(it - it0, n_per_cycle) + 1), step $(k + 1)/$n_per_cycle: ", locked ? "LOCKED" : "UNLOCKED")
+        # v0.446: 10× iteration budget on the unlocked step and the n_boost - 1 steps after it
+        # (v0.444: these steps hit total_iterMax 1e5 at err 0.01–0.2 without reaching ϵ = 1e-2)
+        boost = !locked || (k < CYCLE.n_boost - 1 && it - it0 >= n_per_cycle)
+        println("cycle $(div(it - it0, n_per_cycle) + 1), step $(k + 1)/$n_per_cycle: ", locked ? "LOCKED" : "UNLOCKED", boost ? " (total_iterMax ×10)" : "")
 
 
         # Rebuild flow_bcs' internal velocity-box dirichlet region so it picks up any
@@ -418,7 +475,7 @@ function main(
             anderson_PH = 3,               # Anderson on P (v0.418–v0.421 sweeps: 0–4 unconverged steps per run vs 16–18 without)
             λ_relaxation_PH = 0.5,
             λ_relaxation_DR = 0.5,
-            total_iterMax = 1.0e5,         # all iterations per time step
+            total_iterMax = boost ? 1.0e6 : 1.0e5, # all iterations per time step (v0.446: ×10 around the unlock)
             viscosity_relaxation = 1.0e-2,
             viscosity_cutoff = viscosity_cutoff,
             free_surface = true,
@@ -573,9 +630,9 @@ function main(
         println(cycle_log, it, "  ", (t - t0) / YR, "  ", div(it - 1 - it0, n_per_cycle) + 1, "  ", k + 1, "  ", Int(locked), "  ", dt / YR, "  ", t / SECONDS_PER_MYR)
         flush(cycle_log)
 
-        # v0.438: output at the last locked step, the unlocked step(s), the first step after, and every 10 steps
+        # v0.441: output every step (~31 MB vtk per step)
         k_done = mod(it - it0 - 1, n_per_cycle)   # step within the cycle that was just computed
-        write_output = it == it0 + 1 || k_done >= CYCLE.n_locked - 1 || k_done == 0 || rem(it - it0, 10) == 0
+        write_output = true   # v0.441: vtk every step (was: last locked, unlocked, first after, every 10)
 
         # Rolling checkpoint in vis.checkpoint (to continue a stopped run: RESTART_FROM=<run>/checkpoint).
         # NB: a cycle restart relabels again and restarts the clock at that step.
@@ -693,7 +750,7 @@ function main(
 
         end
 
-        if vis.pictures == true && write_output # v0.438: cycle output schedule
+        if vis.pictures == true # v0.441: figures every step (vtk keeps the write_output schedule)
             # Make particles plottable
             p = particles.coords
             ppx, ppy = p
@@ -704,8 +761,8 @@ function main(
             idxv = Array(particles.index.data[:])
 
             # --- New figure: velocity with limited range ---
-            vmin = -0.1 / (365.25 * 24 * 3600)     # -10 cm/yr
-            vmax = +0.1 / (365.25 * 24 * 3600)     # +10 cm/yr
+            vmin = -10.0 / (365.25 * 24 * 3600)    # -10 m/yr (v0.441: was ±10 cm/yr; coseismic steps reach ~3 m/yr)
+            vmax = +10.0 / (365.25 * 24 * 3600)    # +10 m/yr
             velocity2vertex!(vis.Vx_v, vis.Vy_v, @velocity(stokes)...)
             Vx_limited = clamp.(Array(vis.Vx_v), vmin, vmax)
             Vy_limited = clamp.(Array(vis.Vy_v), vmin, vmax)
@@ -739,11 +796,11 @@ function main(
                 make_figure(it_h, t_h, dt_h, xvi_h, xci_h, T_h, ρg_h, stokes_h,
                     Vx_limited, Vy_limited, pxv, pyv, clr, idxv,
                     xmin_full, xmax_full, ymin_full, ymax_full,
-                    joinpath(vis.figdir, "full", "full_$(lpad(it_h, 2, "0")).png"), version = version)
+                    joinpath(vis.figdir, "full", "full_$(lpad(it_h, 2, "0")).png"), version = version, vel_symlog = true)
                 make_figure(it_h, t_h, dt_h, xvi_h, xci_h, T_h, ρg_h, stokes_h,
                     Vx_limited, Vy_limited, pxv, pyv, clr, idxv,
                     xmin_zoom, xmax_zoom, ymin_zoom, ymax_zoom,
-                    joinpath(vis.figdir, "zoom", "zoom_$(lpad(it_h, 2, "0")).png"), version = version)
+                    joinpath(vis.figdir, "zoom", "zoom_$(lpad(it_h, 2, "0")).png"), version = version, vel_symlog = true)
             end
             if ASYNC_FIGURES
                 fig_task = errormonitor(Threads.@spawn draw_figures())

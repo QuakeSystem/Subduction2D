@@ -42,7 +42,8 @@ function make_figure(
         Vx_limited, Vy_limited,
         pxv, pyv, clr, idxv,
         xmin, xmax, ymin, ymax,
-        figpath; version = nothing
+        figpath; version = nothing,
+        vel_symlog = false,   # cycle runs: signed log colour scale for Vx, Vy (interseismic mm/yr .. coseismic m/yr)
     )
 
     Tc = Array(T_buffer)
@@ -76,6 +77,13 @@ function make_figure(
     Vx_cmyr = Array(Vx_limited) .* ms2cmyr
     Vy_cmyr = Array(Vy_limited) .* ms2cmyr
     vlim    = 2.0      # cm/yr, fixed colour range (was 10)
+    # vel_symlog: plot sign(v)·log10(1 + |v|/1 cm/yr); linear below ~1 cm/yr, logarithmic above, up to ±300 cm/yr
+    symlog(v) = sign(v) * log10(1 + abs(v))
+    if vel_symlog
+        Vx_cmyr = symlog.(Vx_cmyr)
+        Vy_cmyr = symlog.(Vy_cmyr)
+        vlim    = symlog(300.0)
+    end
 
     visc_range = (18.0, 25.0)
     ε_range    = (-15.0, -12.0)
@@ -100,8 +108,8 @@ function make_figure(
     ax1 = Axis(fig[1, 1], aspect = ar, title = "Lithology (markers)"; tick_opts...)
     ax2 = Axis(fig[2, 1], aspect = ar, title = "Temperature [°C]"; tick_opts...)
     ax3 = Axis(fig[3, 1], aspect = ar, title = "Density [kg/m³]"; tick_opts...)
-    ax4 = Axis(fig[1, 3], aspect = ar, title = "Vx [cm/yr]"; tick_opts...)
-    ax5 = Axis(fig[2, 3], aspect = ar, title = "Vy [cm/yr]"; tick_opts...)
+    ax4 = Axis(fig[1, 3], aspect = ar, title = vel_symlog ? "Vx [cm/yr], signed log" : "Vx [cm/yr]"; tick_opts...)
+    ax5 = Axis(fig[2, 3], aspect = ar, title = vel_symlog ? "Vy [cm/yr], signed log" : "Vy [cm/yr]"; tick_opts...)
     ax6 = Axis(fig[3, 3], aspect = ar, title = "τII [MPa]"; tick_opts...)
     ax7 = Axis(fig[1, 5], aspect = ar, title = "log10 εII [1/s]"; tick_opts...)
     ax8 = Axis(fig[2, 5], aspect = ar, title = "log10 η [Pa s]"; tick_opts...)
@@ -161,7 +169,12 @@ function make_figure(
             (1, 4, h4), (2, 4, h5), (3, 4, h6),
             (1, 6, h7), (2, 6, h8), (3, 6, h9),
         ]
-        Colorbar(fig[row, col], h; height = 120, ticklabelsize = 10)
+        if vel_symlog && (h === h4 || h === h5)
+            tv = [-100, -10, -1, 0, 1, 10, 100]
+            Colorbar(fig[row, col], h; height = 120, ticklabelsize = 10, ticks = (symlog.(Float64.(tv)), string.(tv)))
+        else
+            Colorbar(fig[row, col], h; height = 120, ticklabelsize = 10)
+        end
     end
     # lithology legend as a labelled categorical colourbar
     Colorbar(

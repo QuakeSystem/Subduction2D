@@ -87,7 +87,7 @@ def latest_step(vtk_dir):
 def load_jr(vtk_dir, step, xlim, ylim, res_km):
     fname = f"vtk_{step:06d}.vtr"
     xv, yv, a = read_vtr_arrays(os.path.join(vtk_dir, fname),
-                                ["thermal_T", "density", "η_vep", "log10_η", "λ", "τxx", "Vy"])
+                                ["thermal_T", "density", "η_vep", "log10_η", "λ", "τxx", "Vy", "phase_vertex"])
     xv, yv = xv / 1e3, yv / 1e3
     xc, yc = 0.5 * (xv[:-1] + xv[1:]), 0.5 * (yv[:-1] + yv[1:])
     air_c = a["density"] < 1000.0
@@ -101,6 +101,9 @@ def load_jr(vtk_dir, step, xlim, ylim, res_km):
         x, y, phase = read_vtu_points_phase(pfile)
         xp, yp, img = rasterise(x, y, phase, xlim, ylim, res_km)
         lith = (xp, yp, to_category(fill_empty(img), JR_CATEGORY, 6))
+    elif a.get("phase_vertex") is not None:
+        # no particle output: dominant phase per grid vertex (vtk phase_vertex), coarser than the markers
+        lith = (xv, yv, to_category(np.rint(a["phase_vertex"]).astype(float), JR_CATEGORY, 6))
     return dict(
         t_myr=vtk_time_myr(vtk_dir, fname),
         T=(xc, yc, a["thermal_T"] - 273.15),
@@ -131,7 +134,7 @@ def decode_szu_composition(mtype, nx, ny):
 
 def load_szu(run_dir, step, xlim, ylim, res_km):
     import h5py
-    with h5py.File(os.path.join(run_dir, f"lphr{step}.gzip.h5"), "r") as f:
+    with h5py.File(os.path.join(run_dir, f"lphr{int(step):03d}.gzip.h5"), "r") as f:
         model = f["ModelGroup/Model"][:]
         gx, gy = f["ModelGroup/gx"][:] / 1e3, f["ModelGroup/gy"][:] / 1e3
         g = lambda k: f["NodeGroup/" + k][:].reshape(len(gx), len(gy)).T  # x-major -> (ny, nx)
