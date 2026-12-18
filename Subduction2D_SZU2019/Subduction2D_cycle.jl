@@ -102,9 +102,9 @@ end
 ## EARTHQUAKE-CYCLE SETTINGS AND HELPERS (v0.438) -----------------------------------
 # Prescribed lock/unlock cycles on the megathrust, restarted from a geodynamic checkpoint
 # (launch: bash new_run.sh -d Subduction2D_cycle.jl -r <run>/checkpoint/snapshot_4.0Myr -v v0.438_...).
-# Interface markers (phase 4) between the two isotherms become phase 11; phase 11 is purely
-# visco-elastic (no plasticity) and its viscosity alternates between locked and unlocked.
-# Off the megathrust, plasticity is suppressed with SZU2019's cycle-phase cohesion.
+# v0.448: markers within ±3 cells of the basalt/gabbro contact become phase 11 (v0.449: from the trench
+# down to 40 km below it); phase 11 is visco-elastic-plastic (phase 4's Drucker-Prager) and its viscosity
+# alternates between locked and unlocked. Everywhere else plasticity is suppressed with C = 200 MPa (SZU2019's cycle-phase cohesion).
 const YR = 3600 * 24 * 365.25
 const CYCLE = (;
     dt           = 5.0 * YR,         # fixed step = SZU2019 seismic-cycle phase (mode.t3c maxtmstep 5 yr)
@@ -116,7 +116,7 @@ const CYCLE = (;
     # v0.440: locked zone by depth below the trench + limited thickness (v0.438 used T 150–350 °C,
     # which gave z −30…−68 km and a 10–14 km thick bulge of interface material at z −30…−38 km)
     z_trench     = -14.6e3,          # m: solid surface at the trench in v0.437 snapshot_4.0Myr (vtk_004010, x ≈ 845 km)
-    depth_lock   = (10.0e3, 40.0e3), # m below the trench: locked zone from z_trench − 10 km to z_trench − 40 km
+    depth_lock   = (0.0, 40.0e3),    # m below the trench: v0.449 locked zone from the trench (contact depth ≥ z_trench) to z_trench − 40 km (v0.440–448: from z_trench − 10 km)
     n_cells_lock = 3,                # v0.448: lock 3 grid cells above + 3 below the phase-4/phase-5 (basalt/gabbro) contact, per grid column
                                      # (v0.443–447: −1…+5 km normal to a quadratic fit of the gabbro top)
     keep_phases  = (2,),             # v0.448: every phase in the band except air becomes phase 11 (gabbro below the contact included; v0.443–447 kept (2, 5))
@@ -124,8 +124,10 @@ const CYCLE = (;
     gabbro_phase = 5,                # Oceanic_Crust_(Gabbro) (SZU rock 8): its top = slab-side base of the interface layer
     from_phase   = 4,                # Hydrated_fractured_top_oceanic_crust_Thrust_Interface (SZU rock 7)
     lock_phase   = 11,
+    C_unlocked   = 6.0e6,            # Pa: v0.450 phase-11 cohesion on the unlocked step = phase 4's (SZU rock 7); μ stays phase 4's 0.025
     C_offfault   = 200.0e6,          # Pa: SZU2019 coh_strongofffault (loadevps_omp.c:1548), set at the start of SZU's cycle phase (i2evps_omp.c:121/136)
-    offfault_phases = (5, 6, 7, 8, 9, 10), # = SZU rocks 8, 5, 3, 6, 4, 9 of SZU's list 3,4,5,6,8,9,13,17,18; phases 1 (rock 10), 3 (rock 12), 4 (rock 7) keep their strength, as in SZU
+    offfault_phases = (1, 3, 4, 5, 6, 7, 8, 9, 10), # v0.449: every phase except air (2) and the locked zone (11) gets C_offfault, in both rheologies, so nothing but phase 11 yields;
+                                     # incl. the interface (4) outside the locked zone, weak zone (3) and mantle (1). v0.438–448: (5,…,10) = SZU's list 3,4,5,6,8,9,13,17,18
     viscosity_cutoff = (1.0e17, 1.0e25), # lower bound 1e18 → 1e17 so η_unlocked is not clipped (SZU's floor is 1e17)
     checkpoint_every_cycles = 1,
     n_boost      = 5,                # v0.446: unlocked step + 4 after it get total_iterMax 1e6 (ϵ unchanged)
@@ -145,19 +147,22 @@ function strengthen(m, C)
 end
 
 # phase 11: interface material (phase 4) thermal/density properties, its elasticity, a linear
-# viscosity η, and no creep law or plasticity
-function megathrust_phase(m4, η)
-    el = m4.CompositeRheology[1].elements[findfirst(e -> e isa ConstantElasticity, m4.CompositeRheology[1].elements)]
+# viscosity η, no creep law, and phase 4's Drucker-Prager with cohesion C (v0.450: C_offfault while
+# locked, phase 4's own 6 MPa (μ 0.025) on the unlocked step; v0.449: 6 MPa always; v0.438–448: no plasticity)
+function megathrust_phase(m4, η, C)
+    els = m4.CompositeRheology[1].elements
+    el = els[findfirst(e -> e isa ConstantElasticity, els)]
+    dp = with_cohesion(els[findfirst(e -> e isa DruckerPrager_regularised, els)], C)
     return SetMaterialParams(; Name = "Megathrust_locked_zone", Phase = CYCLE.lock_phase,
         Density = m4.Density[1], HeatCapacity = m4.HeatCapacity[1], Conductivity = m4.Conductivity[1],
-        RadioactiveHeat = m4.RadioactiveHeat[1], CompositeRheology = CompositeRheology((el, LinearViscous(; η = η))))
+        RadioactiveHeat = m4.RadioactiveHeat[1], CompositeRheology = CompositeRheology((el, LinearViscous(; η = η), dp)))
 end
 
 # geodynamic rheology (Subduction2D_rheology.jl) + strong off-fault phases + phase 11 with viscosity η
-function init_rheologies_cycle(η)
+function init_rheologies_cycle(η, C_lock)
     base = init_rheologies()
     phases = ntuple(i -> i in CYCLE.offfault_phases ? strengthen(base[i], CYCLE.C_offfault) : base[i], length(base))
-    rheo = (phases..., megathrust_phase(base[CYCLE.from_phase], η))
+    rheo = (phases..., megathrust_phase(base[CYCLE.from_phase], η, C_lock))
     length(rheo) == CYCLE.lock_phase || error("cycle rheology has $(length(rheo)) phases, expected $(CYCLE.lock_phase)")
     return rheo
 end
@@ -278,8 +283,8 @@ function main(
     # Physical properties using GeoParams ----------------
     # v0.438: two rheology tuples that differ only in phase 11's viscosity (same types, so swapping
     # them per step costs nothing; the solver rebuilds its coefficients every call)
-    rheology_locked   = init_rheologies_cycle(CYCLE.η_locked)
-    rheology_unlocked = init_rheologies_cycle(CYCLE.η_unlocked)
+    rheology_locked   = init_rheologies_cycle(CYCLE.η_locked, CYCLE.C_offfault)   # v0.450: locked zone at 200 MPa between earthquakes
+    rheology_unlocked = init_rheologies_cycle(CYCLE.η_unlocked, CYCLE.C_unlocked) # normal interface plasticity on the unlocked step
     typeof(rheology_locked) == typeof(rheology_unlocked) || @warn "locked/unlocked rheology types differ (recompilation each swap)"
     rheology = rheology_locked
     dt = CYCLE.dt       # v0.438: fixed 5 yr (the checkpoint's 1 kyr is not used)
